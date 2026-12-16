@@ -1,8 +1,0 @@
-{
-  "port": 3000,
-  "pin": "",
-  "devices": [
-    { "id": "a", "name": "ATEM 1 M/E Constellation", "ip": "192.168.10.240" },
-    { "id": "b", "name": "ATEM 4 M/E Constellation", "ip": "192.168.10.241" }
-  ]
-}

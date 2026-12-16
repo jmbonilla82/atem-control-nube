@@ -143,7 +143,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STY=[['MIX',0],['DIP',1],['WIPE',2],['STING',4]];
-const app={live:false,ws:null,devices:[],states:{},dev:null,me:0,t0:0,ui:{}};
+const app={live:false,es:null,pin:'',devices:[],states:{},dev:null,me:0,t0:0,ui:{}};
 try{app.dev=localStorage.getItem('atem.dev');app.me=+localStorage.getItem('atem.me')||0}catch{}
 
 const log=t=>{const li=document.createElement('li'),tm=document.createElement('time'),b=document.createElement('b');tm.textContent=new Date().toLocaleTimeString('es',{hour12:false});b.textContent=t;li.append(tm,b);$('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove()};
@@ -182,9 +182,9 @@ const demo={
 
 /* ---------- Comunicación ---------- */
 const send=m=>{
- m.dev=app.dev;m.me=app.me;
- if(app.live){if(app.ws?.readyState===1)app.ws.send(JSON.stringify(m));else log('Sin conexión con el puente')}
- else demo.cmd(m);
+ m.dev=m.dev??app.dev;m.me=app.me;
+ if(!app.live)return demo.cmd(m);
+ fetch('/cmd'+(app.pin?'?pin='+encodeURIComponent(app.pin):''),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m)}).catch(()=>log('Sin conexión con el puente'));
 };
 
 function startDemo(reason){
@@ -195,21 +195,20 @@ function startDemo(reason){
 }
 
 function startLive(pin){
- const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'+(pin?'?pin='+encodeURIComponent(pin):'');
- let opened=false,ws;
- try{ws=new WebSocket(url)}catch{return startDemo('no se encontró el puente')}
- app.ws=ws;status('','Conectando con el puente…');
- ws.onopen=()=>{opened=true;app.live=true};
- ws.onmessage=e=>{
+ app.pin=pin||'';
+ let opened=false,es;
+ try{es=new EventSource('/events'+(pin?'?pin='+encodeURIComponent(pin):''))}catch{return startDemo('no se encontró el puente')}
+ app.es=es;status('','Conectando con el puente…');
+ es.onopen=()=>{opened=true;app.live=true};
+ es.onmessage=e=>{
   const m=JSON.parse(e.data);
-  if(m.type==='auth'){if(!m.ok){$('pinBox').style.display='flex';status('off','Se necesita PIN');ws.onclose=null}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
+  if(m.type==='auth'){if(!m.ok){es.close();$('pinBox').style.display='flex';status('off','Se necesita PIN')}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
   if(m.type==='hello'){if(app.version&&app.version!==m.version)return location.reload();app.version=m.version;$('upd').hidden=!m.updatable;$('foot').textContent=`Conectado al puente local · versión ${m.version}. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.`}
   if(m.type==='devices'){app.devices=m.list;pickDev();render()}
   if(m.type==='state'){app.states[m.id]=m.state;if(m.id===app.dev)render()}
   if(m.type==='log')log(m.text);
  };
- ws.onclose=()=>{if(!opened)return startDemo('no se encontró el puente');status('off','Puente desconectado, reintentando…');setTimeout(()=>startLive(pin),2000)};
- $('foot').textContent='Conectado al puente local. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.';
+ es.onerror=()=>{if(!opened){es.close();return startDemo('no se encontró el puente')}status('off','Puente desconectado, reintentando…')};
 }
 
 /* ---------- Render ---------- */

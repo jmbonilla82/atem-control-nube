@@ -1,3 +1,2 @@
-node_modules/.cache/
-/atem.config.json
 .DS_Store
+__pycache__/
