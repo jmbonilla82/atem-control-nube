@@ -15,6 +15,9 @@ HOME = os.path.join(os.path.expanduser("~"), "ATEM-Control")
 CONFIG_FILE = os.path.join(HOME, "atem.config.json")
 SELF_FILE = os.path.join(HOME, "atem_control.py")
 HTML_FILE = os.path.join(HOME, "index.html")
+SCHED_FILE = os.path.join(HOME, "programados.json")
+FONDOS_DIR = os.path.join(HOME, "fondos")
+RESP_DIR = os.path.join(HOME, "respaldos")
 DEFAULT_CONFIG = {"port": 3000, "host": "127.0.0.1", "pin": "",
                   "devices": [{"id": "a", "name": "ATEM oficina", "ip": "192.168.121.69"}]}
 
@@ -46,6 +49,46 @@ ACK_REQUEST, NEW_SESSION, RETRANSMIT_REQ, ACK_REPLY = 1, 2, 8, 16
 MAX_ID = 1 << 15
 HELLO = bytes([0x10, 0x14, 0x53, 0xAB, 0, 0, 0, 0, 0, 0x3A, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
 STREAMING_ON, RECORDING_ON = 4, 1
+XFER_CMDS = {"LKOB", "LKST", "FTCD", "FTDa", "FTDC", "FTDE"}
+RLE_HEADER = b"\xfe" * 8
+VIDEO_MODES = {0: (640, 480), 1: (720, 576), 2: (640, 480), 3: (720, 576), 4: (1280, 720), 5: (1280, 720),
+               26: (1920, 1080), 27: (1920, 1080)}
+VIDEO_MODES.update({m: (1920, 1080) for m in range(6, 14)})
+VIDEO_MODES.update({m: (3840, 2160) for m in range(14, 20)})
+VIDEO_MODES.update({m: (7680, 4320) for m in range(20, 26)})
+
+
+def rle_encode(data):
+    """Compresión RLE del ATEM: bloques de 8 bytes repetidos."""
+    out, n, i = bytearray(), len(data), 0
+    while i < n:
+        blk = data[i:i + 8]
+        j = i + 8
+        while j < n and data[j:j + 8] == blk:
+            j += 8
+        count = (j - i) // 8
+        if count > 2:
+            out += RLE_HEADER + struct.pack(">Q", count) + blk
+        else:
+            out += data[i:j]
+        i = j
+    return bytes(out)
+
+
+def rle_decode(data, size):
+    out, i, n = bytearray(), 0, len(data)
+    while i + 8 <= n:
+        blk = data[i:i + 8]
+        if blk == RLE_HEADER:
+            count = struct.unpack_from(">Q", data, i + 8)[0]
+            out += data[i + 16:i + 24] * count
+            i += 24
+        else:
+            out += blk
+            i += 8
+    if len(out) != size:
+        raise ValueError("tamaño inesperado (%d, se esperaba %d)" % (len(out), size))
+    return bytes(out)
 
 
 def cstr(b):
@@ -58,13 +101,17 @@ class Atem:
         self.connected = False
         self.lock = threading.Lock()
         self.alive = True
+        self.xfer_q = queue.Queue()
+        self.xfer_lock = threading.Lock()
+        self.xfer_id = int(time.time()) % 30000
         self.reset_state()
         threading.Thread(target=self.run, daemon=True).start()
 
     # ---------- estado ----------
     def reset_state(self):
         self.st = {"model": "", "mes": {}, "inputs": {}, "macros": {}, "dsks": {},
-                   "me_count": 1, "dsk_count": 0, "streaming": False, "recording": False}
+                   "me_count": 1, "dsk_count": 0, "streaming": False, "recording": False,
+                   "res": None, "stills": {}}
 
     def me(self, i):
         return self.st["mes"].setdefault(i, {"pg": 0, "pv": 0, "style": 0, "inTr": False,
@@ -82,6 +129,8 @@ class Atem:
                 "macros": [{"i": i, "name": n} for i, n in sorted(s["macros"].items())],
                 "dsks": [s["dsks"].get(i, False) for i in range(s["dsk_count"])],
                 "streaming": s["streaming"], "recording": s["recording"],
+                "res": s["res"],
+                "still1": s["stills"].get(0, {}).get("name", ""),
             }
 
     def handle(self, name, d):
@@ -117,6 +166,15 @@ class Atem:
             s["streaming"] = bool(struct.unpack_from(">H", d, 0)[0] & STREAMING_ON)
         elif name == "RTMS":
             s["recording"] = bool(struct.unpack_from(">H", d, 0)[0] & RECORDING_ON)
+        elif name == "VidM":
+            s["res"] = VIDEO_MODES.get(d[0])
+        elif name == "MPfe":
+            if d[0] == 0:
+                idx = struct.unpack_from(">H", d, 2)[0]
+                s["stills"][idx] = {"used": d[4] == 1, "name": d[24:24 + d[23]].decode("utf-8", "replace")}
+        elif name in XFER_CMDS:
+            self.xfer_q.put((name, bytes(d)))
+            return
         elif name == "InCm":
             if not self.connected:
                 self.connected = True
@@ -249,6 +307,114 @@ class Atem:
             if self.alive:
                 time.sleep(1)
 
+    # ---------- imágenes del media pool ----------
+    def _wait(self, names, tid=None, timeout=15):
+        end = time.time() + timeout
+        while time.time() < end:
+            if not self.connected:
+                raise RuntimeError("se perdió la conexión con el ATEM")
+            try:
+                name, d = self.xfer_q.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            if name in ("LKOB", "LKST"):
+                if name == "LKOB" and struct.unpack_from(">H", d, 0)[0] == 0 and "LKOB" in names:
+                    return name, d
+                continue
+            if tid is not None and struct.unpack_from(">H", d, 0)[0] != tid:
+                continue
+            if name in names or name == "FTDE":
+                return name, d
+        raise RuntimeError("el ATEM no respondió a tiempo")
+
+    def _transfer(self, fn):
+        with self.xfer_lock:
+            while not self.xfer_q.empty():
+                self.xfer_q.get_nowait()
+            self.command("LOCK", struct.pack(">HBx", 0, 1))
+            try:
+                self._wait({"LKOB"}, timeout=20)
+                for attempt in range(5):
+                    self.xfer_id = (self.xfer_id + 1) % 65535
+                    ok = fn(self.xfer_id)
+                    if ok:
+                        return ok
+                    time.sleep(0.5 * (attempt + 1))
+                raise RuntimeError("el ATEM pidió reintentar demasiadas veces")
+            finally:
+                try:
+                    self.command("LOCK", struct.pack(">HBx", 0, 0))
+                except Exception:
+                    pass
+
+    def download_still(self, index):
+        """Devuelve la imagen de la posición `index` (0 = posición 1) en YUV sin comprimir."""
+        w, h = self.st["res"] or (1920, 1080)
+
+        def run(tid):
+            self.command("FTSU", struct.pack(">HHxxHH2x", tid, 0, index, 0x00F9))
+            parts = []
+            while True:
+                name, d = self._wait({"FTDa", "FTDC"}, tid, timeout=30)
+                if name == "FTDE":
+                    if d[2] == 1:
+                        return None
+                    raise RuntimeError("el ATEM no tiene imagen en la posición %d" % (index + 1))
+                if name == "FTDC":
+                    return rle_decode(b"".join(parts), w * h * 4)
+                size = struct.unpack_from(">H", d, 2)[0]
+                parts.append(d[4:4 + size])
+                self.command("FTUA", struct.pack(">HBx", tid, index & 0xFF))
+        return self._transfer(run)
+
+    def upload_still(self, index, yuv, name, progress=None):
+        """Sube una imagen YUV (sin comprimir) a la posición `index` del media pool."""
+        import hashlib, base64
+        w, h = self.st["res"] or (1920, 1080)
+        if len(yuv) != w * h * 4:
+            raise RuntimeError("la imagen es de otra resolución (%d bytes, el ATEM usa %dx%d)" % (len(yuv), w, h))
+        digest = hashlib.md5(yuv).digest()
+        data = rle_encode(yuv)
+
+        def run(tid):
+            self.command("FTSD", struct.pack(">HHxxHIH2x", tid, 0, index, len(yuv), 1))
+            sent, described = 0, False
+            while True:
+                name, d = self._wait({"FTCD", "FTDC"}, tid, timeout=30)
+                if name == "FTDE":
+                    if d[2] == 1:
+                        return None
+                    raise RuntimeError("error %d del ATEM al subir la imagen" % d[2])
+                if name == "FTDC":
+                    return True
+                csize, ccount = struct.unpack_from(">HH", d, 6)
+                csize = min(csize, 1992) // 8 * 8
+                if csize < 24:
+                    raise RuntimeError("bloque inválido del ATEM")
+                if not described:
+                    nb = name_str.encode("utf-8")[:63]
+                    self.command("FTFD", struct.pack(">H", tid) + nb.ljust(64, b"\0") + bytes(128) + digest + bytes(2))
+                    described = True
+                for _ in range(ccount):
+                    if sent >= len(data):
+                        break
+                    size = csize
+                    if sent + size > len(data):
+                        size = len(data) - sent
+                    elif data[sent + size - 8:sent + size] == RLE_HEADER:
+                        size -= 8
+                    elif data[sent + size - 16:sent + size - 8] == RLE_HEADER:
+                        size -= 16
+                    self.command("FTDa", struct.pack(">HH", tid, size) + data[sent:sent + size])
+                    sent += size
+                if progress:
+                    progress(sent / len(data))
+        name_str = name
+        return self._transfer(run)
+
+    def set_media_player_still(self, player, index):
+        self.command("MPSS", struct.pack(">BBBBBxxx", 3, player, 1, index, 0))
+
     def stop(self):
         self.alive = False
 
@@ -293,7 +459,8 @@ class Hub:
                 q.put(data)
 
     def device_list(self):
-        return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected}
+        return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected,
+                 "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3)}
                 for d in devices.values()]
 
     def devices_changed(self):
@@ -314,12 +481,13 @@ class Hub:
 
 hub = Hub()
 devices = {}
+server = None
 config = {}
 VERSION = "dev"
 
 
 def save_config():
-    with open(CONFIG_FILE, "w") as f:
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
 
 
@@ -367,6 +535,8 @@ class Handler(BaseHTTPRequestHandler):
                 out(json.dumps({"type": "devices", "list": hub.device_list()}))
                 for did, d in list(devices.items()):
                     out(json.dumps({"type": "state", "id": did, "state": d.snapshot()}))
+                with sched_lock:
+                    out(json.dumps({"type": "schedules", "list": schedules}))
                 with hub.lock:
                     hub.clients.append(mq)
                 while True:
@@ -411,6 +581,14 @@ def handle_cmd(m):
         cfg = {"id": "d%d" % int(time.time() * 1000), "name": str(m.get("name") or ip).strip(), "ip": ip}
         config["devices"].append(cfg); save_config()
         devices[cfg["id"]] = Atem(cfg); hub.devices_changed()
+    elif c in ("schedule", "cancelSchedule", "deleteSchedule"):
+        sched_cmd(m)
+    elif c == "setDevice":
+        d = devices.get(m.get("dev"))
+        if d:
+            d.cfg["fondo"] = "hyperdeck" if m.get("fondo") == "hyperdeck" else "still"
+            d.cfg["hdInput"] = int(m.get("hdInput") or 3)
+            save_config(); hub.devices_changed()
     elif c == "removeDevice":
         d = devices.pop(m.get("dev"), None)
         if d:
@@ -422,6 +600,181 @@ def handle_cmd(m):
         if not d:
             return log("Elige un equipo")
         run_command(d, m)
+
+
+
+# ======================================================================
+#  Fondos programados
+# ======================================================================
+schedules = []
+sched_lock = threading.RLock()
+busy = set()
+ACTIVE = ("aplicado", "permanente")
+
+
+def save_schedules():
+    with sched_lock:
+        tmp = SCHED_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(schedules, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, SCHED_FILE)
+
+
+def push_schedules(only=None):
+    with sched_lock:
+        hub.push({"type": "schedules", "list": schedules}, only)
+
+
+def parse_dt(v):
+    from datetime import datetime
+    return datetime.strptime(v[:16], "%Y-%m-%dT%H:%M") if v else None
+
+
+def set_mesa(m, estado=None, msg=None):
+    if estado:
+        m["estado"] = estado
+    m["msg"] = msg or ""
+    save_schedules(); push_schedules()
+
+
+def apply_one(dev, sch, m):
+    w, h = dev.st["res"] or (1920, 1080)
+    img = sch["imagenes"].get("%dx%d" % (w, h))
+    if not img:
+        raise RuntimeError("la imagen no está preparada para %dx%d" % (w, h))
+    set_mesa(m, "aplicando", "guardando el fondo actual…")
+    if not m.get("respaldo"):
+        data = dev.download_still(0)
+        path = os.path.join(RESP_DIR, "%s_%s.yuv" % (sch["id"], dev.cfg["id"]))
+        with open(path, "wb") as f:
+            f.write(data)
+        m["respaldo"] = path
+        m["respaldoNombre"] = dev.st["stills"].get(0, {}).get("name", "") or "Fondo original"
+    with open(os.path.join(FONDOS_DIR, img), "rb") as f:
+        yuv = f.read()
+    set_mesa(m, None, "subiendo imagen…")
+    dev.upload_still(0, yuv, sch["nombre"][:60])
+    dev.set_media_player_still(0, 0)
+    if dev.cfg.get("fondo") == "hyperdeck":
+        dev.command("CPgI", struct.pack(">BxH", 0, 3010))
+    m["intentos"] = 0
+    set_mesa(m, "aplicado" if sch.get("fin") else "permanente")
+    log("%s: fondo «%s» aplicado" % (dev.cfg["name"], sch["nombre"]))
+
+
+def restore_one(dev, sch, m, final="terminado"):
+    set_mesa(m, "restaurando", "devolviendo el fondo original…")
+    with open(m["respaldo"], "rb") as f:
+        yuv = f.read()
+    dev.upload_still(0, yuv, m.get("respaldoNombre") or "Fondo original")
+    dev.set_media_player_still(0, 0)
+    if dev.cfg.get("fondo") == "hyperdeck":
+        dev.command("CPgI", struct.pack(">BxH", 0, int(dev.cfg.get("hdInput", 3))))
+    m["intentos"] = 0
+    set_mesa(m, final)
+    log("%s: fondo original restaurado" % dev.cfg["name"])
+
+
+def run_job(fn, dev, sch, m, back_to, *a):
+    try:
+        fn(dev, sch, m, *a)
+    except Exception as e:
+        m["intentos"] = m.get("intentos", 0) + 1
+        if m["intentos"] >= 5:
+            set_mesa(m, "error", str(e))
+        else:
+            set_mesa(m, back_to, "reintentando: %s" % e)
+        log("%s: %s" % (dev.cfg["name"], e))
+    finally:
+        busy.discard(dev.cfg["id"])
+
+
+def start_job(fn, dev, sch, m, back_to, *a):
+    if dev.cfg["id"] in busy:
+        return
+    busy.add(dev.cfg["id"])
+    threading.Thread(target=run_job, args=(fn, dev, sch, m, back_to) + a, daemon=True).start()
+
+
+def tick():
+    from datetime import datetime
+    now = datetime.now()
+    with sched_lock:
+        for sch in schedules:
+            ini, fin = parse_dt(sch["inicio"]), parse_dt(sch.get("fin"))
+            for did, m in sch["mesas"].items():
+                dev = devices.get(did)
+                st = m["estado"]
+                if st == "pendiente" and now >= ini:
+                    if fin and now >= fin:
+                        set_mesa(m, "omitido", "el programa estuvo cerrado durante todo el periodo")
+                    elif not dev:
+                        set_mesa(m, None, "la mesa ya no está en la lista")
+                    elif not dev.connected:
+                        if m.get("msg") != "esperando conexión":
+                            set_mesa(m, None, "esperando conexión")
+                    else:
+                        start_job(apply_one, dev, sch, m, "pendiente")
+                elif st == "aplicado" and fin and now >= fin and dev and dev.connected:
+                    start_job(restore_one, dev, sch, m, "aplicado")
+
+
+def scheduler():
+    while True:
+        try:
+            tick()
+        except Exception as e:
+            print("Error del programador:", e, flush=True)
+        time.sleep(10)
+
+
+def sched_cmd(m):
+    import base64
+    c = m["cmd"]
+    if c == "schedule":
+        sid = "p%d" % int(time.time() * 1000)
+        imgs = {}
+        for res, b64 in (m.get("imagenes") or {}).items():
+            fn = "%s_%s.yuv" % (sid, res)
+            with open(os.path.join(FONDOS_DIR, fn), "wb") as f:
+                f.write(base64.b64decode(b64))
+            imgs[res] = fn
+        mesas = {d: {"estado": "pendiente", "msg": ""} for d in m.get("mesas", []) if d in devices}
+        if not mesas or not imgs or not m.get("inicio"):
+            return log("Faltan datos: mesas, imagen o fecha de inicio")
+        sch = {"id": sid, "nombre": str(m.get("nombre") or "Fondo")[:60], "inicio": m["inicio"],
+               "fin": m.get("fin") or None, "thumb": m.get("thumb", ""), "imagenes": imgs, "mesas": mesas,
+               "creado": time.strftime("%Y-%m-%dT%H:%M")}
+        with sched_lock:
+            schedules.append(sch)
+        save_schedules(); push_schedules()
+        log("Programado «%s» para %d mesa(s)" % (sch["nombre"], len(mesas)))
+        threading.Thread(target=tick, daemon=True).start()
+        return
+    with sched_lock:
+        sch = next((x for x in schedules if x["id"] == m.get("id")), None)
+    if not sch:
+        return
+    if c == "cancelSchedule":
+        for did, ms in sch["mesas"].items():
+            dev = devices.get(did)
+            if ms["estado"] in ACTIVE and dev and dev.connected:
+                start_job(restore_one, dev, sch, ms, ms["estado"], "cancelado")
+            elif ms["estado"] == "pendiente":
+                set_mesa(ms, "cancelado")
+        log("Cancelado «%s»" % sch["nombre"])
+    elif c == "deleteSchedule":
+        if any(ms["estado"] in ACTIVE + ("aplicando", "restaurando") for ms in sch["mesas"].values()):
+            return log("Primero cancela «%s»: todavía está al aire" % sch["nombre"])
+        with sched_lock:
+            schedules.remove(sch)
+        for fn in sch["imagenes"].values():
+            try: os.remove(os.path.join(FONDOS_DIR, fn))
+            except OSError: pass
+        for ms in sch["mesas"].values():
+            try: os.remove(ms.get("respaldo") or "")
+            except OSError: pass
+        save_schedules(); push_schedules()
 
 
 # ======================================================================
@@ -445,7 +798,13 @@ def self_update():
         log("No se pudo actualizar: %s" % e)
         return
     time.sleep(0.5)
-    os.execv(sys.executable, [sys.executable, SELF_FILE, "--no-update", "--no-browser"])
+    args = [sys.executable, SELF_FILE, "--no-update", "--no-browser"]
+    if os.name == "nt":  # Windows: cerrar el puerto y arrancar la versión nueva en la misma ventana
+        server.shutdown(); server.server_close()
+        for d in devices.values():
+            d.stop()
+        os._exit(subprocess.call(args))
+    os.execv(sys.executable, args)
 
 
 def main():
@@ -470,16 +829,29 @@ def main():
     except Exception:
         pass
     if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE) as f:
+        with open(CONFIG_FILE, encoding="utf-8") as f:
             config = json.load(f)
     else:
         config = json.loads(json.dumps(DEFAULT_CONFIG)); save_config()
     config.setdefault("devices", [])
     for cfg in config["devices"]:
         devices[cfg["id"]] = Atem(cfg)
+    os.makedirs(FONDOS_DIR, exist_ok=True)
+    os.makedirs(RESP_DIR, exist_ok=True)
+    if os.path.exists(SCHED_FILE):
+        with open(SCHED_FILE, encoding="utf-8") as f:
+            schedules.extend(json.load(f))
+        for sch in schedules:  # trabajos cortados por un cierre: se retoman
+            for ms in sch["mesas"].values():
+                if ms["estado"] == "aplicando":
+                    ms["estado"] = "pendiente"
+                elif ms["estado"] == "restaurando":
+                    ms["estado"] = "aplicado"
+    threading.Thread(target=scheduler, daemon=True).start()
 
     port, host = int(config.get("port", 3000)), config.get("host", "127.0.0.1")
-    srv = ThreadingHTTPServer((host, port), Handler)
+    global server
+    srv = server = ThreadingHTTPServer((host, port), Handler)
     srv.daemon_threads = True
     url = "http://localhost:%d" % port
     print("\nATEM Control Nube listo (versión %s)." % VERSION)

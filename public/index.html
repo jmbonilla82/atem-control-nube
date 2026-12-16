@@ -75,6 +75,34 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14
 .devs li{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
 .devs button{min-height:36px;font-size:14px}
 #pinBox{display:none;gap:8px;align-items:center}
+nav.tabs{display:flex;gap:4px;padding:0 max(3vw,16px);background:#0e1012;border-bottom:1px solid var(--line);overflow-x:auto}
+nav.tabs a{color:var(--dim);text-decoration:none;font:600 17px "Barlow Semi Condensed",sans-serif;padding:12px 16px;border-bottom:3px solid transparent;flex:none}
+nav.tabs a.on{color:var(--ink);border-color:var(--amber)}
+body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{display:none}
+.fnd{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+.form{display:grid;gap:12px}.form label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+.form input[type=datetime-local],.form input[type=number]{font:16px Inter,sans-serif;background:var(--well);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
+.drop{display:grid;place-items:center;aspect-ratio:16/9;border:2px dashed var(--line);border-radius:10px;background:var(--well);color:var(--dim);cursor:pointer;overflow:hidden;position:relative;text-align:center;padding:8px}
+.drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.chk{display:flex!important;grid-template-columns:none;align-items:center;gap:10px;color:var(--ink)!important;font-size:15px!important;min-height:36px}
+.chk input{width:20px;height:20px;accent-color:var(--amber)}
+.tag2{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+#mesas{display:grid;gap:2px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--well)}
+.primary,.primary:hover{background:var(--amber);color:#1b1200;border-color:#ffd27a;min-height:52px;font-size:18px}
+.sch{display:grid;grid-template-columns:160px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.sch:first-child{border-top:0;padding-top:0}
+.sch img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000}
+.sch h3{margin:0;font:700 20px "Barlow Semi Condensed",sans-serif}
+.sch .when{color:var(--dim);font-size:14px;margin:2px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{font-size:13px;padding:3px 9px;border-radius:999px;background:#2a2e34;color:#d6dae0}
+.chip.aplicado,.chip.permanente{background:var(--pgm);color:#fff}.chip.pendiente{background:#3a3f47}
+.chip.terminado,.chip.cancelado,.chip.omitido{background:#23262b;color:var(--dim)}.chip.error{background:#5c1414;color:#ffb3b3}
+.chip.aplicando,.chip.restaurando{background:var(--amber);color:#1b1200}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{min-height:40px;font-size:15px}
+.devs select,.devs input{min-height:36px;padding:4px 8px;font-size:14px}
+@media(max-width:820px){.fnd{grid-template-columns:minmax(0,1fr)}.sch{grid-template-columns:100px minmax(0,1fr)}}
 @media(max-width:980px){.desk{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.mons{grid-template-columns:minmax(0,1fr)}.bus{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -93,14 +121,29 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14
     <div class="st"><span class="dot" id="dot"></span><span id="stx">Iniciando…</span></div>
   </div>
 </header>
+<nav class="tabs"><a href="#fondos" id="tF">Fondos programados</a><a href="#control" id="tC">Control</a></nav>
 
 <main>
-  <section class="mons" aria-label="Monitores">
+  <section class="fnd">
+    <form class="card form" id="sf">
+      <h2 style="margin:0;color:var(--ink);font-size:22px">Nuevo cambio de fondo</h2>
+      <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
+      <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
+      <div><span class="lbl" style="font-size:14px">Mesas</span><div id="mesas"></div></div>
+      <label>Desde<input type="datetime-local" id="sIni"></label>
+      <label>Hasta<input type="datetime-local" id="sFin"></label>
+      <label class="chk"><input type="checkbox" id="sPerm"> Permanente (sin fecha final)</label>
+      <button class="primary" id="sBtn">Programar cambio</button>
+      <p class="note" id="sNote">El fondo se cambia en la posición 1 del media pool. Al terminar vuelve el fondo original, que se guarda solo.</p>
+    </form>
+    <div class="card"><h2>Cambios programados</h2><div id="schList"></div></div>
+  </section>
+  <section class="ctl mons" aria-label="Monitores">
     <div class="mon p"><svg id="spv" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"></svg><span class="tag" id="tpv">PREVIEW</span></div>
     <div class="mon g"><svg id="spg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"></svg><svg id="smx" class="ovl" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" style="opacity:0"></svg><div class="dsk" id="dskv">Noticiero central · En vivo</div><div class="ftb" id="ftbv"></div><div class="onair"><b id="oStr">STREAM</b><b id="oRec">REC</b></div><span class="tag" id="tpg">PROGRAM</span></div>
   </section>
 
-  <section class="desk">
+  <section class="ctl desk">
     <div class="card">
       <div class="bus pg"><span class="lbl">Program</span><div class="row" id="pg"></div></div>
       <div class="bus pv"><span class="lbl">Preview</span><div class="row" id="pv"></div></div>
@@ -114,7 +157,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14
     </div>
   </section>
 
-  <section class="lower">
+  <section class="ctl lower">
     <div class="card"><h2>Macros</h2><div class="mac" id="mac"></div></div>
     <div class="card out">
       <h2>Salida</h2>
@@ -124,7 +167,7 @@ dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14
     <div class="card"><h2>Registro</h2><ul id="log"></ul></div>
   </section>
 
-  <p class="note" id="foot"></p>
+  <p class="ctl note" id="foot"></p>
 </main>
 
 <dialog id="dlg">
@@ -168,10 +211,14 @@ const scene=(inp,id)=>{
 
 /* ---------- Modo demo (sin puente) ---------- */
 const demo={
- devices:[{id:'a',name:'ATEM 1 M/E Constellation',ip:'192.168.10.240',connected:true},{id:'b',name:'ATEM 4 M/E Constellation',ip:'192.168.10.241',connected:true}],
+ devices:[{id:'a',name:'Blackjack Chroma 1',ip:'192.168.10.240',connected:true,fondo:'hyperdeck',hdInput:3},{id:'b',name:'Blackjack Chroma 2',ip:'192.168.10.241',connected:true,fondo:'still'}],
  make(n){const inputs=[[1,'CAM1','Conductor'],[2,'CAM2','Plano general'],[3,'CAM3','Invitado'],[4,'CAM4','Cenital'],[5,'PC','Gráficos'],[6,'CAM6','Grúa'],[3010,'MP1','Media Player 1'],[1000,'BARS','Barras de color'],[0,'BLK','Negro']].map(([id,short,long])=>({id,short,long,me:15}));
   return{model:'Demo',mes:Array.from({length:n},()=>({pg:1,pv:2,style:0,inTr:false,pos:0,ftb:false})),inputs,dsks:[false,false],macros:['Apertura','Entrevista 2 cám.','Pantalla dividida','Créditos','Pausa comercial','Cierre'].map((name,i)=>({i,name})),streaming:false,recording:false}},
- cmd(m){const s=app.states[m.dev],me=s.mes[m.me||0],v=m.value;
+ cmd(m){
+  if(m.cmd==='schedule'){app.schedules.push({id:'p'+Date.now(),nombre:m.nombre,inicio:m.inicio,fin:m.fin,thumb:m.thumb,mesas:Object.fromEntries(m.mesas.map(id=>[id,{estado:'pendiente',msg:'modo demo'}]))});return renderSch()}
+  if(m.cmd==='cancelSchedule'){const x=app.schedules.find(x=>x.id===m.id);Object.values(x.mesas).forEach(v=>{v.estado='cancelado';v.msg=''});return renderSch()}
+  if(m.cmd==='deleteSchedule'){app.schedules=app.schedules.filter(x=>x.id!==m.id);return renderSch()}
+  const s=app.states[m.dev],me=s.mes[m.me||0],v=m.value;
   const take=()=>{[me.pg,me.pv]=[me.pv,me.pg];me.pos=0;me.inTr=false};
   ({pg:()=>me.pg=v,pv:()=>me.pv=v,cut:take,style:()=>me.style=v,ftb:()=>me.ftb=!me.ftb,dsk:()=>s.dsks[v]=m.on,
    stream:()=>s.streaming=v,record:()=>s.recording=v,macro:()=>{},
@@ -191,7 +238,7 @@ function startDemo(reason){
  app.live=false;app.devices=demo.devices;app.devices.forEach((d,i)=>app.states[d.id]=demo.make(i?4:1));
  status('', 'Modo demo · '+reason);
  $('foot').textContent='Modo demo: todo es simulado y los nombres e IPs son de ejemplo. Para controlar ATEM reales, abre esta página desde el puente instalado en un equipo de la red de la oficina.';
- pickDev();render();
+ pickDev();render();renderMesas();renderSch();
 }
 
 function startLive(pin){
@@ -204,7 +251,8 @@ function startLive(pin){
   const m=JSON.parse(e.data);
   if(m.type==='auth'){if(!m.ok){es.close();$('pinBox').style.display='flex';status('off','Se necesita PIN')}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
   if(m.type==='hello'){if(app.version&&app.version!==m.version)return location.reload();app.version=m.version;$('upd').hidden=!m.updatable;$('foot').textContent=`Conectado al puente local · versión ${m.version}. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.`}
-  if(m.type==='devices'){app.devices=m.list;pickDev();render()}
+  if(m.type==='devices'){app.devices=m.list;pickDev();render();renderMesas()}
+  if(m.type==='schedules'){app.schedules=m.list;renderSch()}
   if(m.type==='state'){app.states[m.id]=m.state;if(m.id===app.dev)render()}
   if(m.type==='log')log(m.text);
  };
@@ -216,7 +264,7 @@ function pickDev(){
  if(!app.devices.find(d=>d.id===app.dev))app.dev=app.devices[0]?.id||null;
  $('dev').innerHTML=app.devices.length?app.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.ip)}${d.connected?'':' (sin conexión)'}</option>`).join(''):'<option>Sin equipos</option>';
  if(app.dev)$('dev').value=app.dev;
- $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)} · ${esc(d.ip)}</span>${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
+ $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)} · ${esc(d.ip)}</span><span style="display:flex;gap:6px;align-items:center"><select data-fd="${esc(d.id)}" aria-label="Fondo de ${esc(d.name)}"><option value="still" ${d.fondo!=='hyperdeck'?'selected':''}>Fondo: still</option><option value="hyperdeck" ${d.fondo==='hyperdeck'?'selected':''}>Fondo: HyperDeck</option></select>${d.fondo==='hyperdeck'?`<input type="number" min="1" max="40" value="${+d.hdInput||3}" data-hd="${esc(d.id)}" title="Entrada del HyperDeck" aria-label="Entrada del HyperDeck" style="width:64px">`:''}${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</span></li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
 }
 
 function render(){
@@ -246,7 +294,7 @@ function render(){
  for(const[id,on,a,b]of[['bStr',s?.streaming,'Detener stream','Streaming'],['bRec',s?.recording,'Detener','Grabar']]){$(id).classList.toggle('on',!!on);$(id).textContent=on?a:b}
  $('oStr').classList.toggle('on',!!s?.streaming);$('oRec').classList.toggle('on',!!s?.recording);
  if((s?.streaming||s?.recording)&&!app.t0)app.t0=Date.now();if(!s?.streaming&&!s?.recording)app.t0=0;
- document.querySelectorAll('main button').forEach(b=>b.disabled=!d?.connected);
+ document.querySelectorAll('.ctl button').forEach(b=>b.disabled=!d?.connected);
 }
 
 /* ---------- Eventos ---------- */
@@ -272,6 +320,7 @@ $('dev').onchange=e=>{app.dev=e.target.value;app.ui={};try{localStorage.setItem(
 $('me').onchange=e=>{app.me=+e.target.value;app.ui={};try{localStorage.setItem('atem.me',app.me)}catch{};render()};
 $('cfg').onclick=()=>{$('dlgNote').textContent=app.live?'Los equipos quedan guardados en el puente.':'En modo demo no se pueden agregar equipos reales.';$('addB').disabled=!app.live;$('dlg').showModal()};
 $('upd').onclick=()=>{send({cmd:'update'});status('','Actualizando…')};
+$('devList').addEventListener('change',e=>{const t=e.target,id=t.dataset.fd||t.dataset.hd;if(!id)return;const d=app.devices.find(x=>x.id===id);const fondo=t.dataset.fd?t.value:d.fondo,hd=t.dataset.hd?+t.value:(d.hdInput||3);if(app.live)send({cmd:'setDevice',dev:id,fondo,hdInput:hd});else{d.fondo=fondo;d.hdInput=hd;pickDev();renderMesas()}});
 $('closeB').onclick=()=>$('dlg').close();
 $('addF').onsubmit=e=>{e.preventDefault();const ip=$('nIp').value.trim();if(!ip)return;send({cmd:'addDevice',ip,name:$('nName').value.trim()||ip});$('nIp').value=$('nName').value='';log('Agregando equipo '+ip)};
 $('pinBox').onsubmit=e=>{e.preventDefault();startLive($('pin').value)};
@@ -288,6 +337,66 @@ document.addEventListener('keydown',e=>{
 
 const pad=n=>String(n).padStart(2,'0');
 setInterval(()=>{const s=app.t0?Math.floor((Date.now()-app.t0)/1000):0;$('clk').textContent=`${pad(s/3600|0)}:${pad(s/60%60|0)}:${pad(s%60)}`},500);
+
+/* ---------- Fondos programados ---------- */
+app.schedules=[];
+const LBL={pendiente:'Programado',aplicando:'Aplicando…',aplicado:'Al aire',permanente:'Aplicado',restaurando:'Restaurando…',terminado:'Terminado',omitido:'Omitido',cancelado:'Cancelado',error:'Error'};
+const pad2=n=>String(n).padStart(2,'0');
+const localDT=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+const fmtDT=v=>{if(!v)return'';const [d,t]=v.split('T'),[y,m,dd]=d.split('-');return new Date(+y,+m-1,+dd).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'})+' '+t};
+$('sIni').value=localDT(new Date());
+$('sPerm').onchange=()=>{$('sFin').disabled=$('sPerm').checked};
+let imgEl=null;
+$('sImg').onchange=()=>{const f=$('sImg').files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{imgEl=im;$('prev').src=u;$('prev').hidden=false;$('dropTxt').hidden=true;if(!$('sNom').value)$('sNom').value=f.name.replace(/\.[^.]+$/,'').slice(0,60)};im.onerror=()=>log('No se pudo leer esa imagen');im.src=u};
+
+function drawCover(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=Math.max(w/imgEl.width,h/imgEl.height),iw=imgEl.width*r,ih=imgEl.height*r;x.fillStyle='#000';x.fillRect(0,0,w,h);x.drawImage(imgEl,(w-iw)/2,(h-ih)/2,iw,ih);return c}
+function toYUV(w,h){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD)
+ const px=drawCover(w,h).getContext('2d').getImageData(0,0,w,h).data,out=new Uint8Array(w*h*4),dv=new DataView(out.buffer);
+ const [KR,KB]=h>=720?[0.2126,0.0722]:[0.299,0.114],KG=1-KR-KB,HR=112,YR=219,YO=16<<8,CO=128<<8;
+ const KRoKBi=KR/(1-KB)*HR,KGoKBi=KG/(1-KB)*HR,KBoKRi=KB/(1-KR)*HR,KGoKRi=KG/(1-KR)*HR;
+ const col=(a,uv,y)=>((Math.round(((a<<2)*219)/255)+(16<<2))<<20)+((Math.round(uv)>>6)<<10)+(Math.round(y)>>6);
+ for(let i=0;i<px.length;i+=8){
+  const r1=px[i],g1=px[i+1],b1=px[i+2],r2=px[i+4],g2=px[i+5],b2=px[i+6];
+  const ya=YO+KR*YR*r1+KG*YR*g1+KB*YR*b1,yb=YO+KR*YR*r2+KG*YR*g2+KB*YR*b2;
+  const cb=CO+(-KRoKBi*r1-KGoKBi*g1+HR*b1),cr=CO+(HR*r1-KGoKRi*g1-KBoKRi*b1);
+  dv.setUint32(i,col(255,cb,ya)>>>0);dv.setUint32(i+4,col(255,cr,yb)>>>0);
+ }
+ let b='';for(let i=0;i<out.length;i+=0x8000)b+=String.fromCharCode.apply(null,out.subarray(i,i+0x8000));return btoa(b);
+}
+
+function renderMesas(){
+ const sel=new Set([...document.querySelectorAll('#mesas input:checked')].map(i=>i.value));
+ $('mesas').innerHTML=app.devices.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id)?'checked':''}> ${esc(d.name)} <span class="tag2">${d.fondo==='hyperdeck'?'HyperDeck':'Still'}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}</label>`).join('')||'<p class="empty">Agrega mesas en Equipos.</p>';
+}
+function renderSch(){
+ const L=[...app.schedules].sort((a,b)=>b.inicio.localeCompare(a.inicio));
+ $('schList').innerHTML=L.map(x=>{const ms=Object.entries(x.mesas),act=ms.some(([,m])=>['pendiente','aplicado','permanente','aplicando'].includes(m.estado)),live=ms.some(([,m])=>['aplicado','permanente','aplicando','restaurando'].includes(m.estado));
+  return `<div class="sch">${x.thumb?`<img src="${esc(x.thumb)}" alt="">`:'<img alt="">'}<div><h3>${esc(x.nombre)}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p>
+  <div class="chips">${ms.map(([id,m])=>`<span class="chip ${esc(m.estado)}" title="${esc(m.msg||'')}">${esc(app.devices.find(d=>d.id===id)?.name||id)}: ${LBL[m.estado]||esc(m.estado)}${m.msg?' · '+esc(m.msg):''}</span>`).join('')}</div>
+  <div class="acts">${act?`<button data-cs="${esc(x.id)}">${live?'Cancelar y restaurar':'Cancelar'}</button>`:''}${live?'':`<button data-ds="${esc(x.id)}">Eliminar</button>`}</div></div></div>`}).join('')||'<p class="empty">Todavía no hay cambios programados.</p>';
+}
+$('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.cs){send({cmd:'cancelSchedule',id:b.dataset.cs});b.disabled=true}
+ if(b.dataset.ds){send({cmd:'deleteSchedule',id:b.dataset.ds})}});
+$('sf').onsubmit=async e=>{e.preventDefault();
+ const mesas=[...document.querySelectorAll('#mesas input:checked')].map(i=>i.value),perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
+ const err=!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
+ if(err){$('sNote').textContent=err;return}
+ $('sBtn').disabled=true;$('sNote').textContent='Preparando la imagen…';await new Promise(r=>setTimeout(r,30));
+ try{
+  const res=new Set(mesas.map(id=>(app.states[id]?.res||[1920,1080]).join('x'))),imagenes={};
+  for(const r of res){const [w,h]=r.split('x').map(Number);imagenes[r]=toYUV(w,h)}
+  const thumb=drawCover(320,180).toDataURL('image/jpeg',0.8);
+  send({cmd:'schedule',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imagenes,thumb});
+  $('sNote').textContent='Listo. Queda en la lista de la derecha.';
+  imgEl=null;$('prev').hidden=true;$('dropTxt').hidden=false;$('sImg').value='';$('sNom').value='';
+ }catch(x){$('sNote').textContent='No se pudo preparar: '+x.message}
+ $('sBtn').disabled=false;
+};
+
+/* ---------- Vistas ---------- */
+const view=()=>{const v=location.hash==='#control'?'control':'fondos';document.body.dataset.view=v;$('tF').classList.toggle('on',v==='fondos');$('tC').classList.toggle('on',v==='control')};
+addEventListener('hashchange',view);view();
 
 /* ---------- Arranque ---------- */
 const onBridge=location.protocol.startsWith('http')&&!/claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
