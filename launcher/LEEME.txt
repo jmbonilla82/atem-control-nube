@@ -1,0 +1,18 @@
+ATEM CONTROL NUBE - MAC (se actualiza solo)
+
+ABRIR
+  Abre Terminal (Cmd + Espacio, escribe Terminal) y pega:
+    bash ~/Downloads/ATEM-Control-Mac/ABRIR-ATEM-CONTROL.command
+  - Deja abierta la ventana de Terminal mientras uses el panel.
+  - El navegador se abre en http://localhost:3000 (la ventana de control).
+  - Si macOS pregunta por la "red local", dale Permitir.
+
+ACTUALIZAR
+  Cada vez que lo abres revisa si hay una version nueva y la descarga sola.
+  Con el panel abierto, el boton "Actualizar" hace lo mismo sin cerrar nada.
+
+CONFIGURACION (atem.config.json, se abre con TextEdit)
+  devices      Lista de ATEM (nombre e IP). Tambien desde el boton "Equipos".
+  githubToken  Solo si el repositorio es privado (ver instrucciones en el chat).
+  host         "127.0.0.1" = solo este Mac. "0.0.0.0" = toda la red (pon un "pin").
+  pin          Clave para entrar al panel.

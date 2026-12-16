@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATEM Control Nube</title>
+<meta name="claude:search" content="Panel web para controlar mezcladores de video en vivo desde el navegador, con modo demo. Se eligen fuentes en las barras de Program y Preview, se hace corte o transición automática con una T-bar y se activan keys, fundido a negro, macros, streaming y grabación. Tiene aspecto de consola de broadcast oscura, con monitores de programa y previo y botones iluminados en rojo y verde.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#121416;--panel:#1c1f23;--well:#0b0c0e;--line:#2c3036;--ink:#eceef1;--dim:#9aa1ab;--pgm:#ff2d2d;--pvw:#19d35a;--amber:#ffb020;--key:#3b8bff}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,button,.lbl{font-family:"Barlow Semi Condensed",Inter,sans-serif}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0;font-weight:700}
+h2{font-size:17px;font-weight:600;margin:0 0 10px;color:var(--dim)}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px);background:#0e1012;border-bottom:1px solid var(--line)}
+.hl{display:flex;gap:10px 14px;align-items:center;flex-wrap:wrap}
+select,input[type=text],input[type=password]{font:16px Inter,sans-serif;background:var(--well);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
+.st{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dim)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber);flex:none}
+.dot.on{background:var(--pvw);box-shadow:0 0 8px var(--pvw)}.dot.off{background:var(--pgm);box-shadow:0 0 8px var(--pgm)}
+main{max-width:1400px;margin:0 auto;padding:16px max(3vw,16px) 40px;display:grid;gap:16px}
+.mons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.mon{position:relative;aspect-ratio:16/9;background:#000;border-radius:10px;overflow:hidden;border:3px solid var(--line)}
+.mon.p{border-color:var(--pvw)}.mon.g{border-color:var(--pgm)}
+.mon svg{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;left:10px;bottom:8px;font:700 16px "Barlow Semi Condensed",sans-serif;padding:3px 10px;border-radius:5px}
+.mon.g .tag{color:#fff;background:var(--pgm)}.mon.p .tag{color:#04160b;background:var(--pvw)}
+.ovl{pointer-events:none}
+.ftb{position:absolute;inset:0;background:#000;opacity:0;transition:opacity .9s}
+.dsk{position:absolute;left:5%;bottom:13%;padding:8px 16px;background:#0d2a5c;color:#fff;font:600 clamp(12px,2vw,20px) Inter,sans-serif;border-left:5px solid var(--key);opacity:0;transition:opacity .4s}
+.onair{position:absolute;right:10px;top:8px;display:flex;gap:6px}
+.onair b{font:700 13px "Barlow Semi Condensed",sans-serif;padding:3px 8px;border-radius:4px;background:#000a;color:var(--dim)}
+.onair b.on{background:var(--pgm);color:#fff}
+.desk{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:16px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.bus{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:10px}
+.lbl{font-weight:700;font-size:15px;color:var(--dim)}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+button{font-weight:700;font-size:15px;min-height:48px;border-radius:7px;border:1px solid #3a3f47;background:#2a2e34;color:#d6dae0;cursor:pointer;padding:4px 6px;line-height:1.05}
+button:hover{background:#343940}button:disabled{opacity:.4;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row button small{display:block;font-weight:500;font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg button.on{background:var(--pgm);border-color:#ff7a7a;color:#fff;box-shadow:0 0 14px #ff2d2d88}
+.pv button.on{background:var(--pvw);border-color:#7dffaa;color:#05210f;box-shadow:0 0 14px #19d35a88}
+.tr{display:grid;gap:12px;align-content:start}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.big{min-height:60px;font-size:20px}
+#auto.run{background:var(--amber);color:#1b1200}
+.tbar{display:flex;align-items:center;gap:10px}
+.tbar input{flex:1;accent-color:var(--amber);height:44px}
+.sel button.on{background:var(--amber);color:#1b1200;border-color:#ffd27a}
+.key button.on{background:var(--key);color:#fff;border-color:#8ab8ff}
+#ftb.on{background:var(--pgm);color:#fff;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){#ftb.on{animation:none}.ftb,.dsk{transition:none}}
+.lower{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.mac{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:260px;overflow:auto}
+.mac button{font-weight:600;text-align:left;padding-inline:12px}
+.mac button.run{background:var(--amber);color:#1b1200}
+.out button.on{background:var(--pgm);color:#fff;border-color:#ff7a7a}
+.time{font:600 26px "Barlow Semi Condensed",sans-serif;text-align:center;margin-top:10px;font-variant-numeric:tabular-nums}
+#log{list-style:none;margin:0;padding:0;font-size:14px;max-height:240px;overflow:auto;display:grid;gap:4px}
+#log li{display:flex;gap:10px;color:var(--dim)}#log li b{color:var(--ink);font-weight:500}
+#log time{font-variant-numeric:tabular-nums;color:#6d747e;flex:none}
+.note{font-size:13px;color:#7d8590;margin:0}
+.empty{color:var(--dim);font-size:14px;margin:0}
+kbd{font:600 13px Inter,sans-serif;background:var(--well);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(420px,92vw)}
+dialog::backdrop{background:#000a}
+dialog form{display:grid;gap:12px}dialog label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+.devs{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.devs li{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
+.devs button{min-height:36px;font-size:14px}
+#pinBox{display:none;gap:8px;align-items:center}
+@media(max-width:980px){.desk{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.mons{grid-template-columns:minmax(0,1fr)}.bus{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hl">
+    <h1>ATEM Control Nube</h1>
+    <select id="dev" aria-label="Equipo ATEM"></select>
+    <select id="me" aria-label="Mix effect"></select>
+    <button id="cfg" type="button">Equipos</button>
+    <button id="upd" type="button" hidden>Actualizar</button>
+  </div>
+  <div class="hl">
+    <form id="pinBox"><input type="password" id="pin" placeholder="PIN" aria-label="PIN" size="8"><button>Entrar</button></form>
+    <div class="st"><span class="dot" id="dot"></span><span id="stx">Iniciando…</span></div>
+  </div>
+</header>
+
+<main>
+  <section class="mons" aria-label="Monitores">
+    <div class="mon p"><svg id="spv" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"></svg><span class="tag" id="tpv">PREVIEW</span></div>
+    <div class="mon g"><svg id="spg" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice"></svg><svg id="smx" class="ovl" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" style="opacity:0"></svg><div class="dsk" id="dskv">Noticiero central · En vivo</div><div class="ftb" id="ftbv"></div><div class="onair"><b id="oStr">STREAM</b><b id="oRec">REC</b></div><span class="tag" id="tpg">PROGRAM</span></div>
+  </section>
+
+  <section class="desk">
+    <div class="card">
+      <div class="bus pg"><span class="lbl">Program</span><div class="row" id="pg"></div></div>
+      <div class="bus pv"><span class="lbl">Preview</span><div class="row" id="pv"></div></div>
+      <p class="note">Teclado: <kbd>1</kbd>–<kbd>9</kbd> preview, <kbd>Shift</kbd>+número program, <kbd>Espacio</kbd> corte, <kbd>Enter</kbd> auto, <kbd>F</kbd> fundido a negro.</p>
+    </div>
+    <div class="card tr">
+      <div class="sel"><h2>Transición</h2><div class="two" id="ttype"></div></div>
+      <div class="two"><button id="cut" class="big">CUT</button><button id="auto" class="big">AUTO</button></div>
+      <div class="tbar"><span class="lbl">T-bar</span><input type="range" id="tb" min="0" max="100" value="0" aria-label="T-bar"></div>
+      <div class="key"><h2>Keys</h2><div class="two" id="keys"></div></div>
+    </div>
+  </section>
+
+  <section class="lower">
+    <div class="card"><h2>Macros</h2><div class="mac" id="mac"></div></div>
+    <div class="card out">
+      <h2>Salida</h2>
+      <div class="two"><button id="bStr">Streaming</button><button id="bRec">Grabar</button></div>
+      <div class="time" id="clk">00:00:00</div>
+    </div>
+    <div class="card"><h2>Registro</h2><ul id="log"></ul></div>
+  </section>
+
+  <p class="note" id="foot"></p>
+</main>
+
+<dialog id="dlg">
+  <form id="addF" method="dialog">
+    <h2 style="margin:0">Equipos ATEM</h2>
+    <ul class="devs" id="devList"></ul>
+    <label>Nombre<input type="text" id="nName" placeholder="Estudio A"></label>
+    <label>IP del ATEM<input type="text" id="nIp" placeholder="192.168.10.240" inputmode="decimal"></label>
+    <div class="two"><button type="submit" id="addB" value="add">Agregar</button><button type="button" id="closeB">Cerrar</button></div>
+    <p class="note" id="dlgNote"></p>
+  </form>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STY=[['MIX',0],['DIP',1],['WIPE',2],['STING',4]];
+const app={live:false,ws:null,devices:[],states:{},dev:null,me:0,t0:0,ui:{}};
+try{app.dev=localStorage.getItem('atem.dev');app.me=+localStorage.getItem('atem.me')||0}catch{}
+
+const log=t=>{const li=document.createElement('li'),tm=document.createElement('time'),b=document.createElement('b');tm.textContent=new Date().toLocaleTimeString('es',{hour12:false});b.textContent=t;li.append(tm,b);$('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove()};
+const status=(cls,t)=>{$('dot').className='dot '+cls;$('stx').textContent=t};
+
+/* ---------- Imagen de monitor ---------- */
+const PAL=[['#24507a','#0d1c2e'],['#6a3f1d','#24150a'],['#2d5c45','#0e2219'],['#5a2d63','#1d0f20'],['#7a6a12','#2a2405'],['#1b6670','#082226']];
+const DEMO_ART={1:'person',2:'wide',3:'person',4:'wide',3010:'play',5:'gfx',1000:'bars',0:'blk'};
+const scene=(inp,id)=>{
+ if(!inp)return '<rect width="160" height="90" fill="#000"/>';
+ const k=app.live?'name':(DEMO_ART[inp.id]||'name'),c=inp.id===0?['#000','#000']:PAL[inp.id%PAL.length],g='g'+id;
+ let b=`<defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c[0]}"/><stop offset="1" stop-color="${c[1]}"/></linearGradient></defs><rect width="160" height="90" fill="url(#${g})"/>`;
+ if(k==='person')b+=`<rect y="62" width="160" height="28" fill="#0006"/><ellipse cx="80" cy="96" rx="34" ry="30" fill="#141414"/><circle cx="80" cy="44" r="13" fill="#c9a183"/><path d="M67 42 Q68 28 80 28 Q93 28 93 42 Q88 34 80 34 Q72 34 67 42Z" fill="#2a1b12"/>`;
+ if(k==='wide')b+=`<rect y="58" width="160" height="32" fill="#0007"/><rect x="40" y="50" width="80" height="12" rx="2" fill="#d9d2c4"/>${[56,80,104].map(x=>`<circle cx="${x}" cy="40" r="6" fill="#c9a183"/><rect x="${x-8}" y="46" width="16" height="8" rx="3" fill="#1d1d1d"/>`).join('')}`;
+ if(k==='play')b+=`<circle cx="80" cy="45" r="18" fill="#0005"/><path d="M74 35 L92 45 L74 55Z" fill="#fff"/>`;
+ if(k==='gfx')b+=[40,58,30,66,50].map((h,j)=>`<rect x="${30+j*22}" y="${66-h*.7}" width="14" height="${h*.7}" fill="${j===3?'#ffb020':'#7fe3ee'}"/>`).join('');
+ if(k==='bars')b=['#c0c0c0','#c0c000','#00c0c0','#00c000','#c000c0','#c00000','#0000c0'].map((c,j)=>`<rect x="${j*160/7}" width="${160/7+.5}" height="68" fill="${c}"/>`).join('')+`<rect y="68" width="160" height="22" fill="#111"/>`;
+ if(k==='name')b+=`<text x="80" y="50" text-anchor="middle" fill="#fff" font-family="Barlow Semi Condensed,sans-serif" font-weight="700" font-size="20">${esc(inp.short)}</text><text x="80" y="64" text-anchor="middle" fill="#fffb" font-family="Inter,sans-serif" font-size="7">${esc(inp.long)}</text>`;
+ else b+=`<text x="8" y="14" fill="#fff" font-family="Barlow Semi Condensed,sans-serif" font-weight="700" font-size="9">${esc(inp.short)}</text>`;
+ return b;
+};
+
+/* ---------- Modo demo (sin puente) ---------- */
+const demo={
+ devices:[{id:'a',name:'ATEM 1 M/E Constellation',ip:'192.168.10.240',connected:true},{id:'b',name:'ATEM 4 M/E Constellation',ip:'192.168.10.241',connected:true}],
+ make(n){const inputs=[[1,'CAM1','Conductor'],[2,'CAM2','Plano general'],[3,'CAM3','Invitado'],[4,'CAM4','Cenital'],[5,'PC','Gráficos'],[6,'CAM6','Grúa'],[3010,'MP1','Media Player 1'],[1000,'BARS','Barras de color'],[0,'BLK','Negro']].map(([id,short,long])=>({id,short,long,me:15}));
+  return{model:'Demo',mes:Array.from({length:n},()=>({pg:1,pv:2,style:0,inTr:false,pos:0,ftb:false})),inputs,dsks:[false,false],macros:['Apertura','Entrevista 2 cám.','Pantalla dividida','Créditos','Pausa comercial','Cierre'].map((name,i)=>({i,name})),streaming:false,recording:false}},
+ cmd(m){const s=app.states[m.dev],me=s.mes[m.me||0],v=m.value;
+  const take=()=>{[me.pg,me.pv]=[me.pv,me.pg];me.pos=0;me.inTr=false};
+  ({pg:()=>me.pg=v,pv:()=>me.pv=v,cut:take,style:()=>me.style=v,ftb:()=>me.ftb=!me.ftb,dsk:()=>s.dsks[v]=m.on,
+   stream:()=>s.streaming=v,record:()=>s.recording=v,macro:()=>{},
+   tbar:()=>{me.inTr=v>0&&v<1;me.pos=v*10000;if(v>=1)take()},
+   auto:()=>{const t0=performance.now();me.inTr=true;const f=n=>{const p=Math.min(1,(n-t0)/1000);me.pos=p*10000;render();if(p<1)requestAnimationFrame(f);else{take();render()}};requestAnimationFrame(f)}}[m.cmd]||(()=>{}))();
+  render()}
+};
+
+/* ---------- Comunicación ---------- */
+const send=m=>{
+ m.dev=app.dev;m.me=app.me;
+ if(app.live){if(app.ws?.readyState===1)app.ws.send(JSON.stringify(m));else log('Sin conexión con el puente')}
+ else demo.cmd(m);
+};
+
+function startDemo(reason){
+ app.live=false;app.devices=demo.devices;app.devices.forEach((d,i)=>app.states[d.id]=demo.make(i?4:1));
+ status('', 'Modo demo · '+reason);
+ $('foot').textContent='Modo demo: todo es simulado y los nombres e IPs son de ejemplo. Para controlar ATEM reales, abre esta página desde el puente instalado en un equipo de la red de la oficina.';
+ pickDev();render();
+}
+
+function startLive(pin){
+ const url=(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'+(pin?'?pin='+encodeURIComponent(pin):'');
+ let opened=false,ws;
+ try{ws=new WebSocket(url)}catch{return startDemo('no se encontró el puente')}
+ app.ws=ws;status('','Conectando con el puente…');
+ ws.onopen=()=>{opened=true;app.live=true};
+ ws.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  if(m.type==='auth'){if(!m.ok){$('pinBox').style.display='flex';status('off','Se necesita PIN');ws.onclose=null}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
+  if(m.type==='hello'){if(app.version&&app.version!==m.version)return location.reload();app.version=m.version;$('upd').hidden=!m.updatable;$('foot').textContent=`Conectado al puente local · versión ${m.version}. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.`}
+  if(m.type==='devices'){app.devices=m.list;pickDev();render()}
+  if(m.type==='state'){app.states[m.id]=m.state;if(m.id===app.dev)render()}
+  if(m.type==='log')log(m.text);
+ };
+ ws.onclose=()=>{if(!opened)return startDemo('no se encontró el puente');status('off','Puente desconectado, reintentando…');setTimeout(()=>startLive(pin),2000)};
+ $('foot').textContent='Conectado al puente local. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.';
+}
+
+/* ---------- Render ---------- */
+function pickDev(){
+ if(!app.devices.find(d=>d.id===app.dev))app.dev=app.devices[0]?.id||null;
+ $('dev').innerHTML=app.devices.length?app.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.ip)}${d.connected?'':' (sin conexión)'}</option>`).join(''):'<option>Sin equipos</option>';
+ if(app.dev)$('dev').value=app.dev;
+ $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)} · ${esc(d.ip)}</span>${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
+}
+
+function render(){
+ const d=app.devices.find(x=>x.id===app.dev),s=app.states[app.dev];
+ if(app.live)status(d?.connected?'on':'off',d?(d.connected?`En vivo · ${d.name}${s?.model?' ('+s.model+')':''}`:`${d.name} sin conexión`):'Agrega un equipo ATEM');
+ const n=s?.mes.length||1;if(app.me>=n)app.me=0;
+ $('me').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i}">M/E ${i+1}</option>`).join('');$('me').value=app.me;$('me').style.display=n>1?'':'none';
+ const me=s?.mes[app.me];
+ const ins=(s?.inputs||[]).filter(i=>i.me&(1<<app.me));
+ const bus=k=>ins.length?ins.map(i=>`<button data-b="${k}" data-i="${i.id}" class="${me&&me[k]===i.id?'on':''}" title="${esc(i.long)}">${esc(i.short)}<small>${esc(i.long)}</small></button>`).join(''):'<p class="empty">Sin fuentes: el equipo no está conectado.</p>';
+ const sig=ins.map(i=>i.id+i.short).join()+'|'+me?.pg+'|'+me?.pv;
+ if(app.ui.sig!==sig){$('pg').innerHTML=bus('pg');$('pv').innerHTML=bus('pv');app.ui.sig=sig}
+ const byId=id=>s?.inputs.find(i=>i.id===id);
+ if(app.ui.pgId!==me?.pg+'|'+app.live){$('spg').innerHTML=scene(byId(me?.pg),'g');app.ui.pgId=me?.pg+'|'+app.live}
+ if(app.ui.pvId!==me?.pv+'|'+app.live){$('spv').innerHTML=scene(byId(me?.pv),'v');$('smx').innerHTML=scene(byId(me?.pv),'x');app.ui.pvId=me?.pv+'|'+app.live}
+ $('tpg').textContent='PROGRAM · '+(byId(me?.pg)?.short||'—');$('tpv').textContent='PREVIEW · '+(byId(me?.pv)?.short||'—');
+ const p=me?.inTr?me.pos/10000:0,o=$('smx'),wipe=me?.style===2,dip=me?.style===1;
+ o.style.clipPath=wipe&&p?`inset(0 ${100-p*100}% 0 0)`:'';o.style.opacity=!p?0:wipe?1:dip?Math.max(0,p*2-1):p;
+ $('spg').style.opacity=dip&&p?Math.max(0,1-p*2):1;
+ if(!app.ui.drag)$('tb').value=p*100;
+ $('auto').classList.toggle('run',!!me?.inTr);
+ $('ttype').innerHTML=STY.map(([t,v])=>`<button data-s="${v}" class="${me?.style===v?'on':''}">${t}</button>`).join('');
+ const dsks=s?.dsks||[];
+ $('keys').innerHTML=dsks.map((on,i)=>`<button data-k="${i}" class="${on?'on':''}">DSK ${i+1}</button>`).join('')+`<button id="ftb" class="${me?.ftb?'on':''}">FTB</button>`;
+ $('dskv').style.opacity=dsks.some(Boolean)?1:0;$('ftbv').style.opacity=me?.ftb?1:0;
+ $('mac').innerHTML=(s?.macros||[]).map(m=>`<button data-m="${m.i}">${esc(m.name)}</button>`).join('')||'<p class="empty">Este equipo no tiene macros guardadas.</p>';
+ for(const[id,on,a,b]of[['bStr',s?.streaming,'Detener stream','Streaming'],['bRec',s?.recording,'Detener','Grabar']]){$(id).classList.toggle('on',!!on);$(id).textContent=on?a:b}
+ $('oStr').classList.toggle('on',!!s?.streaming);$('oRec').classList.toggle('on',!!s?.recording);
+ if((s?.streaming||s?.recording)&&!app.t0)app.t0=Date.now();if(!s?.streaming&&!s?.recording)app.t0=0;
+ document.querySelectorAll('main button').forEach(b=>b.disabled=!d?.connected);
+}
+
+/* ---------- Eventos ---------- */
+const name=id=>app.states[app.dev]?.inputs.find(i=>i.id===id)?.short||id;
+const setBus=(k,id)=>{send({cmd:k,value:id});log(`${k==='pg'?'Program':'Preview'} → ${name(id)}`)};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.b)return setBus(b.dataset.b,+b.dataset.i);
+ if(b.dataset.s)return send({cmd:'style',value:+b.dataset.s}),log('Transición: '+b.textContent);
+ if(b.dataset.k){const on=!b.classList.contains('on');send({cmd:'dsk',value:+b.dataset.k,on});return log(`DSK ${+b.dataset.k+1} ${on?'al aire':'fuera'}`)}
+ if(b.dataset.m){b.classList.add('run');setTimeout(()=>b.classList.remove('run'),700);send({cmd:'macro',value:+b.dataset.m});return log('Macro: '+b.textContent)}
+ if(b.dataset.rm){send({cmd:'removeDevice',dev:b.dataset.rm});return}
+ if(b.id==='ftb'){send({cmd:'ftb'});return log('Fundido a negro')}
+});
+$('cut').onclick=()=>{send({cmd:'cut'});log('CUT')};
+$('auto').onclick=()=>{send({cmd:'auto'});log('AUTO')};
+$('bStr').onclick=()=>{const v=!app.states[app.dev]?.streaming;send({cmd:'stream',value:v});log(v?'Iniciar streaming':'Detener streaming')};
+$('bRec').onclick=()=>{const v=!app.states[app.dev]?.recording;send({cmd:'record',value:v});log(v?'Iniciar grabación':'Detener grabación')};
+$('tb').addEventListener('pointerdown',()=>app.ui.drag=true);
+$('tb').addEventListener('pointerup',()=>{app.ui.drag=false;$('tb').value=0});
+$('tb').oninput=e=>send({cmd:'tbar',value:e.target.value/100});
+$('dev').onchange=e=>{app.dev=e.target.value;app.ui={};try{localStorage.setItem('atem.dev',app.dev)}catch{};render()};
+$('me').onchange=e=>{app.me=+e.target.value;app.ui={};try{localStorage.setItem('atem.me',app.me)}catch{};render()};
+$('cfg').onclick=()=>{$('dlgNote').textContent=app.live?'Los equipos quedan guardados en el puente.':'En modo demo no se pueden agregar equipos reales.';$('addB').disabled=!app.live;$('dlg').showModal()};
+$('upd').onclick=()=>{send({cmd:'update'});status('','Actualizando…')};
+$('closeB').onclick=()=>$('dlg').close();
+$('addF').onsubmit=e=>{e.preventDefault();const ip=$('nIp').value.trim();if(!ip)return;send({cmd:'addDevice',ip,name:$('nName').value.trim()||ip});$('nIp').value=$('nName').value='';log('Agregando equipo '+ip)};
+$('pinBox').onsubmit=e=>{e.preventDefault();startLive($('pin').value)};
+
+document.addEventListener('keydown',e=>{
+ if(e.target.matches('input,select')||$('dlg').open)return;
+ const n=parseInt(e.code.replace('Digit',''),10);
+ const ins=(app.states[app.dev]?.inputs||[]).filter(i=>i.me&(1<<app.me));
+ if(n>=1&&n<=9&&ins[n-1]){setBus(e.shiftKey?'pg':'pv',ins[n-1].id);e.preventDefault()}
+ else if(e.code==='Space'){$('cut').click();e.preventDefault()}
+ else if(e.code==='Enter'){$('auto').click();e.preventDefault()}
+ else if(e.code==='KeyF')send({cmd:'ftb'});
+});
+
+const pad=n=>String(n).padStart(2,'0');
+setInterval(()=>{const s=app.t0?Math.floor((Date.now()-app.t0)/1000):0;$('clk').textContent=`${pad(s/3600|0)}:${pad(s/60%60|0)}:${pad(s%60)}`},500);
+
+/* ---------- Arranque ---------- */
+const onBridge=location.protocol.startsWith('http')&&!/claude\.ai|claudeusercontent|anthropic/.test(location.hostname);
+if(onBridge){let pin='';try{pin=sessionStorage.getItem('atem.pin')||''}catch{};startLive(pin)}
+else startDemo('ábrelo desde el puente para controlar equipos reales');
+}
+</script>
+</body>
+</html>
