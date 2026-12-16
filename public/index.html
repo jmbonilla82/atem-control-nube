@@ -241,7 +241,7 @@ function render(){
  $('ttype').innerHTML=STY.map(([t,v])=>`<button data-s="${v}" class="${me?.style===v?'on':''}">${t}</button>`).join('');
  const dsks=s?.dsks||[];
  $('keys').innerHTML=dsks.map((on,i)=>`<button data-k="${i}" class="${on?'on':''}">DSK ${i+1}</button>`).join('')+`<button id="ftb" class="${me?.ftb?'on':''}">FTB</button>`;
- $('dskv').style.opacity=dsks.some(Boolean)?1:0;$('ftbv').style.opacity=me?.ftb?1:0;
+ $('dskv').textContent=app.live?'DSK al aire':'Noticiero central · En vivo';$('dskv').style.opacity=dsks.some(Boolean)?1:0;$('ftbv').style.opacity=me?.ftb?1:0;
  $('mac').innerHTML=(s?.macros||[]).map(m=>`<button data-m="${m.i}">${esc(m.name)}</button>`).join('')||'<p class="empty">Este equipo no tiene macros guardadas.</p>';
  for(const[id,on,a,b]of[['bStr',s?.streaming,'Detener stream','Streaming'],['bRec',s?.recording,'Detener','Grabar']]){$(id).classList.toggle('on',!!on);$(id).textContent=on?a:b}
  $('oStr').classList.toggle('on',!!s?.streaming);$('oRec').classList.toggle('on',!!s?.recording);
