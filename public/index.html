@@ -260,16 +260,17 @@ function startLive(pin){
 }
 
 /* ---------- Render ---------- */
+const dn=d=>d.devName&&d.devName!==d.name?' · '+esc(d.devName):'';
 function pickDev(){
  if(!app.devices.find(d=>d.id===app.dev))app.dev=app.devices[0]?.id||null;
- $('dev').innerHTML=app.devices.length?app.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)} · ${esc(d.ip)}${d.connected?'':' (sin conexión)'}</option>`).join(''):'<option>Sin equipos</option>';
+ $('dev').innerHTML=app.devices.length?app.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}${dn(d)} · ${esc(d.ip)}${d.connected?'':' (sin conexión)'}</option>`).join(''):'<option>Sin equipos</option>';
  if(app.dev)$('dev').value=app.dev;
- $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)} · ${esc(d.ip)}</span><span style="display:flex;gap:6px;align-items:center"><select data-fd="${esc(d.id)}" aria-label="Fondo de ${esc(d.name)}"><option value="still" ${d.fondo!=='hyperdeck'?'selected':''}>Fondo: still</option><option value="hyperdeck" ${d.fondo==='hyperdeck'?'selected':''}>Fondo: HyperDeck</option></select>${d.fondo==='hyperdeck'?`<input type="number" min="1" max="40" value="${+d.hdInput||3}" data-hd="${esc(d.id)}" title="Entrada del HyperDeck" aria-label="Entrada del HyperDeck" style="width:64px">`:''}${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</span></li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
+ $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)}${dn(d)} · ${esc(d.ip)}</span><span style="display:flex;gap:6px;align-items:center"><select data-fd="${esc(d.id)}" aria-label="Fondo de ${esc(d.name)}"><option value="still" ${d.fondo!=='hyperdeck'?'selected':''}>Fondo: still</option><option value="hyperdeck" ${d.fondo==='hyperdeck'?'selected':''}>Fondo: HyperDeck</option></select>${d.fondo==='hyperdeck'?`<input type="number" min="1" max="40" value="${+d.hdInput||3}" data-hd="${esc(d.id)}" title="Entrada del HyperDeck" aria-label="Entrada del HyperDeck" style="width:64px">`:''}${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</span></li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
 }
 
 function render(){
  const d=app.devices.find(x=>x.id===app.dev),s=app.states[app.dev];
- if(app.live)status(d?.connected?'on':'off',d?(d.connected?`En vivo · ${d.name}${s?.model?' ('+s.model+')':''}`:`${d.name} sin conexión`):'Agrega un equipo ATEM');
+ if(app.live)status(d?.connected?'on':'off',d?(d.connected?`En vivo · ${d.name}${d.devName&&d.devName!==d.name?' · '+d.devName:''}${s?.model?' ('+s.model+')':''}`:`${d.name} sin conexión`):'Agrega un equipo ATEM');
  const n=s?.mes.length||1;if(app.me>=n)app.me=0;
  $('me').innerHTML=Array.from({length:n},(_,i)=>`<option value="${i}">M/E ${i+1}</option>`).join('');$('me').value=app.me;$('me').style.display=n>1?'':'none';
  const me=s?.mes[app.me];
@@ -366,7 +367,7 @@ function toYUV(w,h){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD)
 
 function renderMesas(){
  const sel=new Set([...document.querySelectorAll('#mesas input:checked')].map(i=>i.value));
- $('mesas').innerHTML=app.devices.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id)?'checked':''}> ${esc(d.name)} <span class="tag2">${d.fondo==='hyperdeck'?'HyperDeck':'Still'}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}</label>`).join('')||'<p class="empty">Agrega mesas en Equipos.</p>';
+ $('mesas').innerHTML=app.devices.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id)?'checked':''}> ${esc(d.name)}${dn(d)} <span class="tag2">${d.fondo==='hyperdeck'?'HyperDeck':'Still'}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}</label>`).join('')||'<p class="empty">Agrega mesas en Equipos.</p>';
 }
 function renderSch(){
  const L=[...app.schedules].sort((a,b)=>b.inicio.localeCompare(a.inicio));

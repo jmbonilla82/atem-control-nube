@@ -95,6 +95,96 @@ def cstr(b):
     return b.split(b"\0", 1)[0].decode("utf-8", "replace")
 
 
+# ---------- nombre del equipo (Bonjour / mDNS) ----------
+MDNS_SERVICES = ("_blackmagic._tcp.local", "_switcher_ctrl._udp.local")
+
+
+def _dns_name(buf, off, depth=0):
+    labels = []
+    while off < len(buf) and depth < 20:
+        n = buf[off]
+        if n == 0:
+            return labels, off + 1
+        if n & 0xC0 == 0xC0:
+            ptr = struct.unpack_from(">H", buf, off)[0] & 0x3FFF
+            rest, _ = _dns_name(buf, ptr, depth + 1)
+            return labels + rest, off + 2
+        labels.append(buf[off + 1:off + 1 + n].decode("utf-8", "replace"))
+        off += 1 + n
+    return labels, off
+
+
+def parse_mdns(buf):
+    """Devuelve el nombre del equipo encontrado en una respuesta mDNS, o ''."""
+    try:
+        qd, an, ns, ar = struct.unpack_from(">4H", buf, 4)
+        off = 12
+        for _ in range(qd):
+            _, off = _dns_name(buf, off)
+            off += 4
+        found, txt = "", ""
+        for _ in range(an + ns + ar):
+            _, off = _dns_name(buf, off)
+            typ, _, _, ln = struct.unpack_from(">HHIH", buf, off)
+            off += 10
+            if typ == 12 and not found:          # PTR -> "Nombre._blackmagic._tcp.local"
+                labels, _ = _dns_name(buf, off)
+                if labels:
+                    found = labels[0]
+            elif typ == 16:                      # TXT -> name=...
+                i = off
+                while i < off + ln:
+                    l = buf[i]
+                    kv = buf[i + 1:i + 1 + l].decode("utf-8", "replace")
+                    if kv.lower().startswith("name=") and not txt:
+                        txt = kv[5:]
+                    i += 1 + l
+            off += ln
+        return (txt or found).strip()
+    except Exception:
+        return ""
+
+
+def mdns_query(name):
+    q = struct.pack(">6H", 0, 0, 1, 0, 0, 0)
+    for part in name.split("."):
+        b = part.encode()
+        q += bytes([len(b)]) + b
+    return q + b"\0" + struct.pack(">HH", 12, 0x8001)
+
+
+def device_name(ip, timeout=2.5):
+    """Pide el nombre configurado del ATEM por Bonjour (directo a su IP y por multicast)."""
+    try:
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sk.settimeout(0.5)
+        for svc in MDNS_SERVICES:
+            q = mdns_query(svc)
+            for dst in ((ip, 5353), ("224.0.0.251", 5353)):
+                try:
+                    sk.sendto(q, dst)
+                except OSError:
+                    pass
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                data, addr = sk.recvfrom(4096)
+            except socket.timeout:
+                continue
+            if addr[0] == ip:
+                n = parse_mdns(data)
+                if n:
+                    return n
+    except OSError:
+        pass
+    finally:
+        try:
+            sk.close()
+        except Exception:
+            pass
+    return ""
+
+
 class Atem:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -104,6 +194,7 @@ class Atem:
         self.xfer_q = queue.Queue()
         self.xfer_lock = threading.Lock()
         self.xfer_id = int(time.time()) % 30000
+        self.dev_name = ""
         self.reset_state()
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -112,6 +203,14 @@ class Atem:
         self.st = {"model": "", "mes": {}, "inputs": {}, "macros": {}, "dsks": {},
                    "me_count": 1, "dsk_count": 0, "streaming": False, "recording": False,
                    "res": None, "stills": {}}
+
+    def lookup_name(self):
+        n = device_name(self.cfg["ip"])
+        if n:
+            self.dev_name = n
+            log("Nombre del equipo %s: %s" % (self.cfg["ip"], n))
+            hub.state_changed(self.cfg["id"])
+            hub.devices_changed()
 
     def me(self, i):
         return self.st["mes"].setdefault(i, {"pg": 0, "pv": 0, "style": 0, "inTr": False,
@@ -124,6 +223,7 @@ class Atem:
             s = self.st
             return {
                 "model": s["model"],
+                "devName": self.dev_name,
                 "mes": [self.me(i) for i in range(max(1, s["me_count"]))],
                 "inputs": sorted(s["inputs"].values(), key=lambda x: x["id"]),
                 "macros": [{"i": i, "name": n} for i, n in sorted(s["macros"].items())],
@@ -180,6 +280,8 @@ class Atem:
                 self.connected = True
                 log("Conectado a %s (%s)" % (self.cfg["name"], s["model"] or self.cfg["ip"]))
                 hub.devices_changed()
+                if not self.dev_name:
+                    threading.Thread(target=self.lookup_name, daemon=True).start()
         else:
             return
         hub.state_changed(self.cfg["id"])
@@ -459,7 +561,7 @@ class Hub:
                 q.put(data)
 
     def device_list(self):
-        return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected,
+        return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected, "devName": d.dev_name,
                  "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3)}
                 for d in devices.values()]
 
