@@ -18,6 +18,7 @@ HTML_FILE = os.path.join(HOME, "index.html")
 SCHED_FILE = os.path.join(HOME, "programados.json")
 FONDOS_DIR = os.path.join(HOME, "fondos")
 RESP_DIR = os.path.join(HOME, "respaldos")
+MINI_DIR = os.path.join(HOME, "miniaturas")
 DEFAULT_CONFIG = {"port": 3000, "host": "127.0.0.1", "pin": "",
                   "devices": [{"id": "a", "name": "ATEM oficina", "ip": "192.168.121.69"}]}
 
@@ -183,6 +184,39 @@ def device_name(ip, timeout=2.5):
         except Exception:
             pass
     return ""
+
+
+# ---------- miniaturas (YUV del ATEM -> BMP 320x180) ----------
+def yuv_thumb(yuv, w, h, name, tw=320, th=180):
+    """Guarda una miniatura BMP de una imagen YUV 4:2:2 10 bits del ATEM. Devuelve el nombre."""
+    if h >= 720:
+        cr_r, cb_g, cr_g, cb_b = 1.5748, 0.1873, 0.4681, 1.8556
+    else:
+        cr_r, cb_g, cr_g, cb_b = 1.402, 0.344, 0.714, 1.772
+    up = struct.unpack_from
+    rows = []
+    for ty in range(th - 1, -1, -1):            # BMP va de abajo hacia arriba
+        sy = ty * h // th
+        row = bytearray()
+        for tx in range(tw):
+            sx = tx * w // tw
+            o = (sy * w + (sx & ~1)) * 4
+            w1, w2 = up(">II", yuv, o)
+            yv = (w2 if sx & 1 else w1) & 0x3FF
+            Y = (yv - 64) / 876.0
+            cb = (((w1 >> 10) & 0x3FF) - 512) / 896.0
+            cr = (((w2 >> 10) & 0x3FF) - 512) / 896.0
+            r, g, b = Y + cr_r * cr, Y - cb_g * cb - cr_g * cr, Y + cb_b * cb
+            row += bytes((min(255, max(0, int(b * 255 + .5))), min(255, max(0, int(g * 255 + .5))),
+                          min(255, max(0, int(r * 255 + .5)))))
+        rows.append(bytes(row) + bytes((-len(row)) % 4))
+    px = b"".join(rows)
+    hdr = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + struct.pack("<IiiHHIIiiII", 40, tw, th, 1, 24, 0, len(px), 2835, 2835, 0, 0)
+    tmp = os.path.join(MINI_DIR, name + ".tmp")
+    with open(tmp, "wb") as f:
+        f.write(hdr + px)
+    os.replace(tmp, os.path.join(MINI_DIR, name))
+    return name
 
 
 class Atem:
@@ -514,6 +548,40 @@ class Atem:
         name_str = name
         return self._transfer(run)
 
+    def capture_program(self):
+        """Captura lo que sale al aire (Program) en un hueco libre del media pool, lo baja y lo borra."""
+        with self.lock:
+            free = sorted(i for i, v in self.st["stills"].items() if not v.get("used"))
+            before = {i: dict(v) for i, v in self.st["stills"].items()}
+        if not free:
+            raise RuntimeError("no hay posición libre en el media pool para capturar")
+        self.command("Capt", b"")
+        slot, end = None, time.time() + 6
+        while time.time() < end and slot is None:
+            time.sleep(0.2)
+            with self.lock:
+                for i in free:
+                    v = self.st["stills"].get(i, {})
+                    if v.get("used") and v != before.get(i):
+                        slot = i
+                        break
+        if slot is None:
+            raise RuntimeError("este ATEM no capturó la imagen del Program")
+        try:
+            time.sleep(0.3)
+            return self.download_still(slot)
+        finally:
+            self.command("CSTL", bytes([slot, 0, 0, 0]))
+
+    def mini_name(self, kind):
+        return "%s_%s.bmp" % (self.cfg["id"], kind)
+
+    def mini_time(self, kind):
+        try:
+            return int(os.path.getmtime(os.path.join(MINI_DIR, self.mini_name(kind))))
+        except OSError:
+            return 0
+
     def set_media_player_still(self, player, index):
         self.command("MPSS", struct.pack(">BBBBBxxx", 3, player, 1, index, 0))
 
@@ -562,7 +630,9 @@ class Hub:
 
     def device_list(self):
         return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected, "devName": d.dev_name,
-                 "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3)}
+                 "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3),
+                 "mini": {"fondo": d.mini_time("fondo"), "vista": d.mini_time("vista"),
+                          "msg": getattr(d, "mini_msg", "")}}
                 for d in devices.values()]
 
     def devices_changed(self):
@@ -619,6 +689,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, f.read(), "text/html; charset=utf-8")
             except OSError:
                 return self.reply(500, "Falta index.html".encode())
+        if u.path.startswith("/mini/"):
+            fn = u.path[6:]
+            if fn.endswith(".bmp") and fn.replace("_", "").replace("-", "").replace(".", "").isalnum():
+                try:
+                    with open(os.path.join(MINI_DIR, fn), "rb") as f:
+                        return self.reply(200, f.read(), "image/bmp")
+                except OSError:
+                    pass
+            return self.reply(404, b"")
         if u.path == "/events":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -691,6 +770,13 @@ def handle_cmd(m):
             d.cfg["fondo"] = "hyperdeck" if m.get("fondo") == "hyperdeck" else "still"
             d.cfg["hdInput"] = int(m.get("hdInput") or 3)
             save_config(); hub.devices_changed()
+    elif c == "refreshMinis":
+        d = devices.get(m.get("dev"))
+        if d:
+            if d.cfg["id"] in busy:
+                return log("%s está ocupada, intenta en un momento" % d.cfg["name"])
+            log("%s: tomando fotos…" % d.cfg["name"])
+            start_refresh(d)
     elif c == "removeDevice":
         d = devices.pop(m.get("dev"), None)
         if d:
@@ -752,6 +838,11 @@ def apply_one(dev, sch, m):
             f.write(data)
         m["respaldo"] = path
         m["respaldoNombre"] = dev.st["stills"].get(0, {}).get("name", "") or "Fondo original"
+        try:
+            w0, h0 = dev.st["res"] or (1920, 1080)
+            m["antes"] = yuv_thumb(data, w0, h0, "%s_%s_antes.bmp" % (sch["id"], dev.cfg["id"]))
+        except Exception as e:
+            log("miniatura: %s" % e)
     with open(os.path.join(FONDOS_DIR, img), "rb") as f:
         yuv = f.read()
     set_mesa(m, None, "subiendo imagen…")
@@ -762,6 +853,7 @@ def apply_one(dev, sch, m):
     m["intentos"] = 0
     set_mesa(m, "aplicado" if sch.get("fin") else "permanente")
     log("%s: fondo «%s» aplicado" % (dev.cfg["name"], sch["nombre"]))
+    refresh_minis(dev, yuv)
 
 
 def restore_one(dev, sch, m, final="terminado"):
@@ -773,8 +865,44 @@ def restore_one(dev, sch, m, final="terminado"):
     if dev.cfg.get("fondo") == "hyperdeck":
         dev.command("CPgI", struct.pack(">BxH", 0, int(dev.cfg.get("hdInput", 3))))
     m["intentos"] = 0
+    m.pop("cancelar", None)
     set_mesa(m, final)
     log("%s: fondo original restaurado" % dev.cfg["name"])
+    refresh_minis(dev, yuv)
+
+
+def refresh_minis(dev, fondo_yuv=None):
+    """Actualiza las fotos de la mesa: fondo de la posición 1 y lo que sale al aire."""
+    w, h = dev.st["res"] or (1920, 1080)
+    msg = ""
+    try:
+        yuv = fondo_yuv or dev.download_still(0)
+        yuv_thumb(yuv, w, h, dev.mini_name("fondo"))
+    except Exception as e:
+        msg = "fondo: %s" % e
+    try:
+        time.sleep(1.5)
+        yuv_thumb(dev.capture_program(), w, h, dev.mini_name("vista"))
+    except Exception as e:
+        msg = msg or str(e)
+    dev.mini_msg = msg
+    dev.mini_try = time.time()
+    if msg:
+        log("%s: fotos: %s" % (dev.cfg["name"], msg))
+    hub.devices_changed()
+
+
+def start_refresh(dev):
+    if dev.cfg["id"] in busy or not dev.connected:
+        return
+    busy.add(dev.cfg["id"])
+
+    def run():
+        try:
+            refresh_minis(dev)
+        finally:
+            busy.discard(dev.cfg["id"])
+    threading.Thread(target=run, daemon=True).start()
 
 
 def run_job(fn, dev, sch, m, back_to, *a):
@@ -807,7 +935,10 @@ def tick():
             for did, m in sch["mesas"].items():
                 dev = devices.get(did)
                 st = m["estado"]
-                if st == "pendiente" and now >= ini:
+                if st == "pendiente" and m.get("cancelar"):
+                    m.pop("cancelar", None)
+                    set_mesa(m, "cancelado")
+                elif st == "pendiente" and now >= ini:
                     if fin and now >= fin:
                         set_mesa(m, "omitido", "el programa estuvo cerrado durante todo el periodo")
                     elif not dev:
@@ -817,8 +948,14 @@ def tick():
                             set_mesa(m, None, "esperando conexión")
                     else:
                         start_job(apply_one, dev, sch, m, "pendiente")
+                elif st in ACTIVE and m.get("cancelar") and dev and dev.connected:
+                    start_job(restore_one, dev, sch, m, st, "cancelado")
                 elif st == "aplicado" and fin and now >= fin and dev and dev.connected:
                     start_job(restore_one, dev, sch, m, "aplicado")
+    for dev in list(devices.values()):   # fotos de cada mesa: una vez al día
+        last = max(dev.mini_time("fondo"), getattr(dev, "mini_try", 0))
+        if dev.connected and time.time() - last > 86400:
+            start_refresh(dev)
 
 
 def scheduler():
@@ -860,16 +997,22 @@ def sched_cmd(m):
     if c == "cancelSchedule":
         for did, ms in sch["mesas"].items():
             dev = devices.get(did)
-            if ms["estado"] in ACTIVE and dev and dev.connected:
-                start_job(restore_one, dev, sch, ms, ms["estado"], "cancelado")
+            if ms["estado"] in ACTIVE + ("aplicando",):
+                ms["cancelar"] = True
+                set_mesa(ms, None, "cancelando…")
             elif ms["estado"] == "pendiente":
                 set_mesa(ms, "cancelado")
         log("Cancelado «%s»" % sch["nombre"])
+        threading.Thread(target=tick, daemon=True).start()
     elif c == "deleteSchedule":
         if any(ms["estado"] in ACTIVE + ("aplicando", "restaurando") for ms in sch["mesas"].values()):
             return log("Primero cancela «%s»: todavía está al aire" % sch["nombre"])
         with sched_lock:
             schedules.remove(sch)
+        for ms in sch["mesas"].values():
+            if ms.get("antes"):
+                try: os.remove(os.path.join(MINI_DIR, ms["antes"]))
+                except OSError: pass
         for fn in sch["imagenes"].values():
             try: os.remove(os.path.join(FONDOS_DIR, fn))
             except OSError: pass
@@ -950,6 +1093,7 @@ def main():
         devices[cfg["id"]] = Atem(cfg)
     os.makedirs(FONDOS_DIR, exist_ok=True)
     os.makedirs(RESP_DIR, exist_ok=True)
+    os.makedirs(MINI_DIR, exist_ok=True)
     if os.path.exists(SCHED_FILE):
         with open(SCHED_FILE, encoding="utf-8") as f:
             schedules.extend(json.load(f))
