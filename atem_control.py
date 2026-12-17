@@ -886,8 +886,18 @@ def fetch_latest():
     """Baja la última versión del programa y de la página. Devuelve True si hubo cambios."""
     old = open(SELF_FILE, "rb").read() if os.path.exists(SELF_FILE) else b""
     oldh = open(HTML_FILE, "rb").read() if os.path.exists(HTML_FILE) else b""
-    download(REPO_RAW + "/atem_control.py?t=%d" % time.time(), SELF_FILE)
-    download(REPO_RAW + "/public/index.html?t=%d" % time.time(), HTML_FILE)
+    base = REPO_RAW
+    try:  # usar el commit exacto evita la caché de GitHub (hasta 5 min)
+        import urllib.request
+        rq = urllib.request.Request("https://api.github.com/repos/jmbonilla82/atem-control-nube/commits/main",
+                                    headers={"Accept": "application/vnd.github.sha", "User-Agent": "atem-control"})
+        sha = urllib.request.urlopen(rq, timeout=8).read().decode().strip()
+        if len(sha) == 40:
+            base = REPO_RAW.rsplit("/", 1)[0] + "/" + sha
+    except Exception:
+        pass
+    download(base + "/atem_control.py?t=%d" % time.time(), SELF_FILE)
+    download(base + "/public/index.html?t=%d" % time.time(), HTML_FILE)
     return open(SELF_FILE, "rb").read() != old or open(HTML_FILE, "rb").read() != oldh
 
 
