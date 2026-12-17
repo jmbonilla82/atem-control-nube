@@ -102,6 +102,7 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .mrow .ph{display:grid;place-items:center;color:var(--dim);font-size:11px;text-align:center;padding:4px;border:1px dashed var(--line)}
 .mrow .arr{color:var(--dim);text-align:center;margin-top:36px}.mi{display:grid;gap:6px;justify-items:start}
 .rf{min-height:0;padding:0 6px;font-size:13px;line-height:20px}
+.rf.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.busy{color:var(--amber)}.mrow .err{color:#ff9b9b;font-size:11px;display:block;margin-top:2px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .chip{font-size:13px;padding:3px 9px;border-radius:999px;background:#2a2e34;color:#d6dae0}
 .chip.aplicado,.chip.permanente{background:var(--pgm);color:#fff}.chip.pendiente{background:#3a3f47}
@@ -386,7 +387,7 @@ function renderMesas(){
 function renderSch(){
  const L=[...app.schedules].sort((a,b)=>b.inicio.localeCompare(a.inicio));
  const img=(src,txt)=>src?`<img src="${esc(src)}" alt="">`:`<div class="ph">${txt}</div>`;
- const hora=t=>t?new Date(t*1000).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+ const hora=t=>t?new Date(t*1000).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
  $('schList').innerHTML=L.map(x=>{const ms=Object.entries(x.mesas),act=ms.some(([,m])=>['pendiente','aplicado','permanente','aplicando'].includes(m.estado)),live=ms.some(([,m])=>['aplicado','permanente','aplicando','restaurando'].includes(m.estado));
   return `<div class="sch"><div class="schHd"><div><h3>${esc(x.nombre)}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
   <div class="acts">${act?`<button data-cs="${esc(x.id)}">${live?'Cancelar y restaurar':'Cancelar'}</button>`:''}${live?'':`<button data-ds="${esc(x.id)}">Eliminar</button>`}</div></div>
@@ -395,7 +396,7 @@ function renderSch(){
    return `<div class="mrow">
     <figure>${img(antes,'Sin foto')}<figcaption>Actual</figcaption></figure><span class="arr">→</span>
     <figure>${img(x.thumb,'Sin foto')}<figcaption>Futuro</figcaption></figure>
-    <figure>${img(mi.vista?`/mini/${id}_vista.bmp?v=${mi.vista}`:'',mi.msg?esc(mi.msg):'Sin foto')}<figcaption>Mesa ahora${mi.vista?' · '+hora(mi.vista):''}${app.live?` <button class="rf" data-rf="${esc(id)}" title="Tomar foto ahora" aria-label="Tomar foto ahora">↻</button>`:''}</figcaption></figure>
+    <figure>${img(mi.vista?`/mini/${id}_vista.bmp?v=${mi.vista}`:'',mi.msg?esc(mi.msg):'Sin foto')}<figcaption>${mi.busy?`<span class="busy">${esc(mi.busy)}</span>`:`Mesa ahora${mi.vista?' · '+hora(mi.vista):''}`}${app.live?` <button class="rf${mi.busy?' spin':''}" data-rf="${esc(id)}" ${mi.busy?'disabled':''} title="Tomar foto ahora" aria-label="Tomar foto ahora">↻</button>`:''}</figcaption>${mi.msg&&mi.vista?`<small class="err">${esc(mi.msg)}</small>`:''}</figure>
     <div class="mi"><b>${esc(d?.name||id)}${d?dn(d):''}</b><span class="chip ${esc(m.estado)}" title="${esc(m.msg||'')}">${LBL[m.estado]||esc(m.estado)}${m.msg?' · '+esc(m.msg):''}</span></div></div>`}).join('')}</div>`}).join('')||'<p class="empty">Todavía no hay cambios programados.</p>';
 }
 $('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;

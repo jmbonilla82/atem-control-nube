@@ -603,8 +603,6 @@ class Atem:
                     nm = self.st["stills"].get(slot, {}).get("name", "")
                 self.cfg.setdefault("capturasPendientes", []).append({"i": slot, "name": nm})
                 save_config()
-        if slot != self.CAPTURE_SLOT:
-            self.upload_still(self.CAPTURE_SLOT, yuv, "Mesa ahora")
         return yuv
 
     def mini_name(self, kind):
@@ -666,7 +664,7 @@ class Hub:
         return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected, "devName": d.dev_name,
                  "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3),
                  "mini": {"fondo": d.mini_time("fondo"), "vista": d.mini_time("vista"),
-                          "msg": getattr(d, "mini_msg", "")}}
+                          "msg": getattr(d, "mini_msg", ""), "busy": getattr(d, "mini_busy", "")}}
                 for d in devices.values()]
 
     def devices_changed(self):
@@ -807,10 +805,9 @@ def handle_cmd(m):
     elif c == "refreshMinis":
         d = devices.get(m.get("dev"))
         if d:
-            if d.cfg["id"] in busy:
-                return log("%s está ocupada, intenta en un momento" % d.cfg["name"])
-            log("%s: tomando fotos…" % d.cfg["name"])
-            start_refresh(d)
+            if not start_refresh(d, fondo=False):
+                return log("%s está ocupada o sin conexión, intenta en un momento" % d.cfg["name"])
+            log("%s: tomando foto de la mesa…" % d.cfg["name"])
     elif c == "removeDevice":
         d = devices.pop(m.get("dev"), None)
         if d:
@@ -905,20 +902,38 @@ def restore_one(dev, sch, m, final="terminado"):
     refresh_minis(dev, yuv)
 
 
-def refresh_minis(dev, fondo_yuv=None):
-    """Actualiza las fotos de la mesa: fondo de la posición 1 y lo que sale al aire."""
+def refresh_minis(dev, fondo_yuv=None, fondo=True):
+    """Actualiza las fotos de la mesa: primero lo que sale al aire (se muestra apenas está),
+    luego se guarda en la posición 12 y, si se pide, la miniatura del fondo de la posición 1."""
     w, h = dev.st["res"] or (1920, 1080)
     msg = ""
+    dev.mini_busy = "tomando foto…"
+    dev.mini_msg = ""
+    hub.devices_changed()
     try:
-        yuv = fondo_yuv or dev.download_still(0)
-        yuv_thumb(yuv, w, h, dev.mini_name("fondo"))
+        if fondo_yuv:
+            yuv_thumb(fondo_yuv, w, h, dev.mini_name("fondo"))
+        if fondo_yuv is not None:
+            time.sleep(1.5)       # que el Program ya muestre el cambio
+        t0 = time.time()
+        yuv = dev.capture_program()
+        yuv_thumb(yuv, w, h, dev.mini_name("vista"))
+        log("%s: foto de la mesa lista (%.0f s)" % (dev.cfg["name"], time.time() - t0))
+        dev.mini_busy = "guardando en la posición 12…"
+        hub.devices_changed()
+        t0 = time.time()
+        dev.upload_still(dev.CAPTURE_SLOT, yuv, "Mesa ahora")
+        log("%s: guardada en la posición 12 (%.0f s)" % (dev.cfg["name"], time.time() - t0))
     except Exception as e:
-        msg = "fondo: %s" % e
-    try:
-        time.sleep(1.5)
-        yuv_thumb(dev.capture_program(), w, h, dev.mini_name("vista"))
-    except Exception as e:
-        msg = msg or str(e)
+        msg = str(e)
+    if fondo and not fondo_yuv:
+        try:
+            dev.mini_busy = "leyendo el fondo…"
+            hub.devices_changed()
+            yuv_thumb(dev.download_still(0), w, h, dev.mini_name("fondo"))
+        except Exception as e:
+            msg = msg or "fondo: %s" % e
+    dev.mini_busy = ""
     dev.mini_msg = msg
     dev.mini_try = time.time()
     if msg:
@@ -926,17 +941,18 @@ def refresh_minis(dev, fondo_yuv=None):
     hub.devices_changed()
 
 
-def start_refresh(dev):
+def start_refresh(dev, fondo=True):
     if dev.cfg["id"] in busy or not dev.connected:
-        return
+        return False
     busy.add(dev.cfg["id"])
 
     def run():
         try:
-            refresh_minis(dev)
+            refresh_minis(dev, fondo=fondo)
         finally:
             busy.discard(dev.cfg["id"])
     threading.Thread(target=run, daemon=True).start()
+    return True
 
 
 def run_job(fn, dev, sch, m, back_to, *a):
