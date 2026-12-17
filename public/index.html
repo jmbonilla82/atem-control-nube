@@ -111,8 +111,13 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .filebtn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 14px;cursor:pointer;color:var(--ink)!important;background:#23272d}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .primary,.primary:hover{background:var(--amber);color:#1b1200;border-color:#ffd27a;min-height:52px;font-size:18px}
-.sch{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:10px}
-.sch:first-child{border-top:0;padding-top:0}
+.sch{padding:12px 14px;border:1px solid var(--line);border-left-width:6px;border-radius:10px;display:grid;gap:10px;margin-bottom:12px}
+.sch.fut{border-color:#2f6fd0;background:#0f1828}.sch.now{border-color:#2fa24f;background:#0e2215}
+.sch.past{background:#0c0d0f;border-color:#22252a}.sch.past h3,.sch.past .when{color:#6d747e}.sch.past img{filter:grayscale(1);opacity:.5}
+.est{font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}.fut .est{background:#2f6fd0;color:#fff}.now .est{background:#2fa24f;color:#fff}.past .est{background:#23262b;color:var(--dim)}
+.mrow.ru{grid-template-columns:330px 20px 330px 160px minmax(0,1fr)}.tri{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.tri span{display:block;font-size:10px;color:var(--dim);text-align:center}
+body[data-view=fondos] #dev,body[data-view=fondos] #me{display:none}
+#selName{color:var(--amber);font-size:18px;margin-left:6px}.pick{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--amber);border-radius:8px;padding:8px 12px;background:var(--well)}.pick button{min-height:36px;font-size:14px}
 .schHd{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}
 .sch h3{margin:0;font:700 20px "Barlow Semi Condensed",sans-serif}
 .sch .when{color:var(--dim);font-size:14px;margin:2px 0 0}
@@ -120,6 +125,7 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .mrow figure{margin:0}.mrow figcaption{font-size:12px;color:var(--dim);margin-top:4px;display:flex;align-items:center;gap:6px}
 .mrow img,.mrow .ph{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000;display:block}
 .mrow .ph{display:grid;place-items:center;color:var(--dim);font-size:11px;text-align:center;padding:4px;border:1px dashed var(--line)}
+@media(max-width:1100px){.mrow.ru{grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}.mrow.ru>figure:nth-of-type(3),.mrow.ru .mi{grid-column:1/-1}}
 .mrow .arr{color:var(--dim);text-align:center;margin-top:36px}.mi{display:grid;gap:6px;justify-items:start}
 .rf{min-height:0;padding:0 6px;font-size:13px;line-height:20px}
 .rf.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.busy{color:var(--amber)}.mrow .err{color:#ff9b9b;font-size:11px;display:block;margin-top:2px}
@@ -154,7 +160,7 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 <main>
   <section class="fnd">
     <form class="card form" id="sf">
-      <h2 style="margin:0;color:var(--ink);font-size:22px">Nuevo cambio de fondo</h2>
+      <h2 style="margin:0;color:var(--ink);font-size:22px">Nuevo cambio de fondo<span id="selName"></span></h2>
       <div class="tipo" role="radiogroup" aria-label="Tipo de mesa"><label><input type="radio" name="tipo" value="bj" checked> Blackjack · 1 fondo</label><label><input type="radio" name="tipo" value="ruleta"> Ruleta · 5 imágenes</label></div>
       <div class="hz">
         <div>
@@ -175,8 +181,9 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
         </div>
       </div>
       <div class="mbox">
-        <div class="mhd"><span class="lbl" style="font-size:14px">Mesas</span><span id="mCount"></span></div>
-        <div class="mtools"><input type="search" id="mSearch" placeholder="Buscar: 7.3.1, CL2, Luckyones, IP…" aria-label="Buscar mesa"><label class="chk sm"><input type="checkbox" id="mAll"> Ver también los apagados</label></div>
+        <div class="mhd"><span class="lbl" style="font-size:14px">Mesa</span><span id="mCount"></span></div>
+        <div class="pick" id="mPick" hidden><b id="mPickTxt"></b><button type="button" id="mChange">Cambiar mesa</button></div>
+        <div class="mtools" id="mTools"><input type="search" id="mSearch" placeholder="Buscar: 7.3.1, CL2, Luckyones, IP…" aria-label="Buscar mesa"><label class="chk sm"><input type="checkbox" id="mAll"> Ver también los apagados</label></div>
         <div id="mesas"></div>
       </div>
       <p class="note" id="sNote">El fondo se cambia en la posición 1 del media pool. Al terminar vuelve el fondo original, que se guarda solo.</p>
@@ -263,7 +270,7 @@ const demo={
  make(n){const inputs=[[1,'CAM1','Conductor'],[2,'CAM2','Plano general'],[3,'CAM3','Invitado'],[4,'CAM4','Cenital'],[5,'PC','Gráficos'],[6,'CAM6','Grúa'],[3010,'MP1','Media Player 1'],[1000,'BARS','Barras de color'],[0,'BLK','Negro']].map(([id,short,long])=>({id,short,long,me:15}));
   return{model:'Demo',mes:Array.from({length:n},()=>({pg:1,pv:2,style:0,inTr:false,pos:0,ftb:false})),inputs,dsks:[false,false],macros:['Apertura','Entrevista 2 cám.','Pantalla dividida','Créditos','Pausa comercial','Cierre'].map((name,i)=>({i,name})),streaming:false,recording:false}},
  cmd(m){
-  if(m.cmd==='schedule'){app.schedules.push({id:'p'+Date.now(),tipo:m.tipo,nombre:m.nombre,inicio:m.inicio,fin:m.fin,thumb:m.thumb,mesas:Object.fromEntries(m.mesas.map(id=>[id,{estado:'pendiente',msg:'modo demo'}]))});return renderSch()}
+  if(m.cmd==='schedule'){app.schedules.push({id:'p'+Date.now(),tipo:m.tipo,nombre:m.nombre,inicio:m.inicio,fin:m.fin,thumb:m.thumb,thumbs:m.thumbs,mesas:Object.fromEntries(m.mesas.map(id=>[id,{estado:'pendiente',msg:'modo demo'}]))});return renderSch()}
   if(m.cmd==='cancelSchedule'){const x=app.schedules.find(x=>x.id===m.id);Object.values(x.mesas).forEach(v=>{v.estado='cancelado';v.msg=''});return renderSch()}
   if(m.cmd==='deleteSchedule'){app.schedules=app.schedules.filter(x=>x.id!==m.id);return renderSch()}
   const s=app.states[m.dev],me=s.mes[m.me||0],v=m.value;
@@ -425,7 +432,7 @@ const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
 function renderMesas(){
  const q=$('mSearch').value.trim().toLowerCase(),all=$('mAll').checked,G={};app.gIds=G;
  const leaf=(id,cl,nom,ip,st,stc,dis,gs)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span><span class="gst">${gs||''}</span></label>`;
- const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length,t=(inner.match(/class="chk leaf/g)||[]).length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${t} ATEM</span></summary>${inner}</details>`};
+ const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length,t=(inner.match(/class="chk leaf/g)||[]).length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary>${label} <span class="cnt">${t} ATEM</span></summary>${inner}</details>`};
  const own=app.devices.filter(d=>!d.ondemand&&(!q||(d.name+' '+d.ip+' '+(d.devName||'')).toLowerCase().includes(q)));
  let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,'',d.name+(d.devName&&d.devName!==d.name?' · '+d.devName:''),d.ip,d.connected?'Conectado':'Sin conexión',d.connected?'on':'')).join('')):'';
  const items=app.catalog.filter(x=>(all||x.verde)&&(!q||[x.mesa,'cl'+x.cl,x.cliente,x.ip,x.juego].join(' ').toLowerCase().includes(q)));
@@ -445,17 +452,20 @@ function renderMesas(){
   h+=grp('p'+p,`Piso ${esc(p)}`,ok(ps),hp);
  }
  $('mesas').innerHTML=h||`<p class="empty">${app.catalog.length?'Nada coincide con la búsqueda.':'Carga el Excel de IPs en Equipos.'}</p>`;
- document.querySelectorAll('#mesas input[data-g]').forEach(i=>{const ids=G[i.dataset.g]||[],n=ids.filter(x=>app.sel.has(x)).length;i.checked=!!ids.length&&n===ids.length;i.indeterminate=n>0&&n<ids.length});
- $('mCount').textContent=app.sel.size?`${app.sel.size} seleccionada${app.sel.size>1?'s':''}`:'';
+ const id=[...app.sel][0],lb=id?selLabel(id):'',cerrar=!!id&&app.treeClosed;
+ $('selName').textContent=lb?' · '+lb:'';$('mPickTxt').textContent=lb;$('mCount').textContent='';
+ $('mPick').hidden=!cerrar;$('mTools').hidden=cerrar;$('mesas').hidden=cerrar;
 }
+function selLabel(id){const x=app.catalog.find(x=>x.id===id);if(x)return `${x.mesa} CL${x.cl}${x.cliente?' · '+x.cliente:''}`;const d=app.devices.find(d=>d.id===id);return d?d.name+(d.devName&&d.devName!==d.name?' · '+d.devName:''):id}
+const pick=id=>{app.sel.clear();app.sel.add(id);app.treeClosed=true;renderMesas()};
+$('mChange').onclick=()=>{app.treeClosed=false;renderMesas();$('mSearch').focus()};
 $('mesas').addEventListener('click',e=>{const l=e.target.closest('.leaf');if(l&&l.querySelector('input').disabled){const g=l.querySelector('.gst').textContent,id=l.querySelector('input').dataset.id;
-  if(g==='Ruleta'&&tipo()!=='ruleta'){document.querySelector('input[name=tipo][value=ruleta]').checked=true;document.querySelector('input[name=tipo][value=ruleta]').onchange();app.sel.add(id);renderMesas();$('sNote').textContent='Cambié a modo Ruleta (5 imágenes) porque elegiste una ruleta.'}
+  if(g==='Ruleta'&&tipo()!=='ruleta'){document.querySelector('input[name=tipo][value=ruleta]').checked=true;document.querySelector('input[name=tipo][value=ruleta]').onchange();pick(id);$('sNote').textContent='Cambié a modo Ruleta (5 imágenes) porque elegiste una ruleta.'}
   else if(g==='Game Show')$('sNote').textContent='Este Game Show todavía no se puede programar.';
-  else if(tipo()==='ruleta'){document.querySelector('input[name=tipo][value=bj]').checked=true;document.querySelector('input[name=tipo][value=bj]').onchange();app.sel.add(id);renderMesas();$('sNote').textContent='Cambié a modo Blackjack porque elegiste una mesa de Blackjack.'}
+  else if(tipo()==='ruleta'){document.querySelector('input[name=tipo][value=bj]').checked=true;document.querySelector('input[name=tipo][value=bj]').onchange();pick(id);$('sNote').textContent='Cambié a modo Blackjack porque elegiste una mesa de Blackjack.'}
   return}
- const i=e.target.closest('input[data-g]');if(!i)return;e.preventDefault();e.stopPropagation();
- const ids=app.gIds[i.dataset.g]||[],all=ids.length&&ids.every(x=>app.sel.has(x));ids.forEach(x=>all?app.sel.delete(x):app.sel.add(x));renderMesas()});
-$('mesas').addEventListener('change',e=>{const i=e.target;if(!i.dataset.id)return;i.checked?app.sel.add(i.dataset.id):app.sel.delete(i.dataset.id);renderMesas()});
+});
+$('mesas').addEventListener('change',e=>{const i=e.target;if(!i.dataset.id)return;if(i.checked)pick(i.dataset.id);else{app.sel.delete(i.dataset.id);renderMesas()}});
 $('mesas').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.k&&!$('mSearch').value)d.open?app.open.add(d.dataset.k):app.open.delete(d.dataset.k)},true);
 $('mSearch').oninput=renderMesas;$('mAll').onchange=renderMesas;
 $('catFile').onchange=async()=>{const f=$('catFile').files[0];if(!f)return;$('catInfo').textContent='Leyendo el Excel…';
@@ -466,13 +476,16 @@ function renderSch(){
  const img=(src,txt)=>src?`<img src="${esc(src)}" alt="">`:`<div class="ph">${txt}</div>`;
  const hora=t=>t?new Date(t*1000).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
  $('schList').innerHTML=L.map(x=>{const ms=Object.entries(x.mesas),act=ms.some(([,m])=>['pendiente','aplicado','permanente','aplicando'].includes(m.estado)),live=ms.some(([,m])=>['aplicado','permanente','aplicando','restaurando'].includes(m.estado));
-  return `<div class="sch"><div class="schHd"><div><h3>${esc(x.nombre)}${x.tipo==='ruleta'?' <span class="tag2">Ruleta · 5 imágenes</span>':''}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
+  const cls=live?'now':ms.some(([,m])=>m.estado==='pendiente')?'fut':'past',etq={now:'En curso',fut:'Por suceder',past:'Terminado'}[cls];
+  return `<div class="sch ${cls}"><div class="schHd"><div><h3>${esc(x.nombre)}${x.tipo==='ruleta'?' <span class="tag2">Ruleta · 5 imágenes</span>':''}<span class="est">${etq}</span></h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
   <div class="acts">${act?`<button data-cs="${esc(x.id)}">${live?'Cancelar y restaurar':'Cancelar'}</button>`:''}${live?'':`<button data-ds="${esc(x.id)}">Eliminar</button>`}</div></div>
   ${ms.map(([id,m])=>{const d=app.devices.find(d=>d.id===id),mi=app.minis[id]||d?.mini||{};
    const antes=m.antes?'/mini/'+m.antes:(mi.fondo&&['pendiente','cancelado','omitido'].includes(m.estado)?`/mini/${id}_fondo.bmp?v=${mi.fondo}`:'');
-   return `<div class="mrow">
-    <figure>${img(antes,'Sin foto')}<figcaption>Actual</figcaption></figure><span class="arr">→</span>
-    <figure>${img(x.thumb,'Sin foto')}<figcaption>Futuro</figcaption></figure>
+   const ru=x.tipo==='ruleta',P=['wide','spin','top'],tri=srcs=>`<div class="tri">${P.map((k,i)=>`<div>${img(srcs[i],'Sin foto')}<span>${k.toUpperCase()}</span></div>`).join('')}</div>`;
+   const antesR=m.antesR?m.antesR.map(n=>'/mini/'+n):P.map(k=>mi[k]&&['pendiente','cancelado','omitido'].includes(m.estado)?`/mini/${id}_${k}.bmp?v=${mi[k]}`:'');
+   return `<div class="mrow${ru?' ru':''}">
+    <figure>${ru?tri(antesR):img(antes,'Sin foto')}<figcaption>Actual</figcaption></figure><span class="arr">→</span>
+    <figure>${ru?tri(x.thumbs||[x.thumb]):img(x.thumb,'Sin foto')}<figcaption>Futuro</figcaption></figure>
     <figure>${img(mi.vista?`/mini/${id}_vista.bmp?v=${mi.vista}`:'',mi.msg?esc(mi.msg):'Sin foto')}<figcaption>${mi.busy?`<span class="busy">${esc(mi.busy)}</span>`:`Mesa ahora${mi.vista?' · '+hora(mi.vista):''}`}${app.live?` <button class="rf${mi.busy?' spin':''}" data-rf="${esc(id)}" ${mi.busy?'disabled':''} title="Tomar foto ahora" aria-label="Tomar foto ahora">↻</button>`:''}</figcaption>${mi.msg&&mi.vista?`<small class="err">${esc(mi.msg)}</small>`:''}</figure>
     <div class="mi"><b>${esc(m.nombre||d?.name||id)}${d?dn(d):''}</b><span class="chip ${esc(m.estado)}" title="${esc(m.msg||'')}">${LBL[m.estado]||esc(m.estado)}${m.msg?' · '+esc(m.msg):''}</span></div></div>`}).join('')}</div>`}).join('')||'<p class="empty">Todavía no hay cambios programados.</p>';
 }
@@ -482,7 +495,7 @@ $('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(b.dataset.rf){send({cmd:'refreshMinis',dev:b.dataset.rf});b.disabled=true;setTimeout(renderSch,90000)}});
 $('sf').onsubmit=async e=>{e.preventDefault();
  const mesas=[...app.sel],perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
- const ru=tipo()==='ruleta',err=ru&&SLOTS.some(k=>!RIMG[k])?'Para ruleta sube las 5 imágenes':!ru&&!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
+ const ru=tipo()==='ruleta',err=ru&&SLOTS.some(k=>!RIMG[k])?'Para ruleta sube las 5 imágenes':!ru&&!imgEl?'Elige una imagen':!mesas.length?'Elige la mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
  if(err){$('sNote').textContent=err;return}
  $('sBtn').disabled=true;$('sNote').textContent='Preparando la imagen…';await new Promise(r=>setTimeout(r,30));
  try{
@@ -490,7 +503,9 @@ $('sf').onsubmit=async e=>{e.preventDefault();
   const list=ru?SLOTS.map(k=>[k,RIMG[k],!MASK.has(k)]):[[0,imgEl,true]];
   for(const [k,img,op] of list){imgs[k]={};for(const r of res){const [w,h]=r.split('x').map(Number);imgs[k][r]=toYUV(w,h,img,op)}}
   const thumb=drawCover(320,180,ru?RIMG[0]:imgEl).toDataURL('image/jpeg',0.8);
-  send({cmd:'schedule',tipo:ru?'ruleta':'bj',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imgs,thumb});
+  const comp=(bg,mk)=>{const c=document.createElement('canvas');c.width=320;c.height=180;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,320,180);if(bg)x.drawImage(drawCover(320,180,bg),0,0);x.drawImage(drawCover(320,180,mk,false),0,0);return c.toDataURL('image/jpeg',0.8)};
+  const thumbs=ru?[comp(RIMG[0],RIMG[2]),comp(RIMG[1],RIMG[3]),comp(null,RIMG[19])]:undefined;
+  send({cmd:'schedule',tipo:ru?'ruleta':'bj',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imgs,thumb,thumbs});
   $('sNote').textContent='Listo. Quedó en la lista de cambios programados.';app.sel.clear();renderMesas();
   imgEl=null;$('prev').hidden=true;$('dropTxt').hidden=false;$('sImg').value='';$('sNom').value='';
   SLOTS.forEach(k=>delete RIMG[k]);document.querySelectorAll('#rdrops .drop').forEach(d=>{d.querySelector('img').hidden=true;d.querySelector('span').hidden=false;d.querySelector('input').value=''});

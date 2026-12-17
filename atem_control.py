@@ -327,36 +327,82 @@ def device_name(ip, timeout=2.5):
 
 
 # ---------- miniaturas (YUV del ATEM -> BMP 320x180) ----------
-def yuv_thumb(yuv, w, h, name, tw=320, th=180):
-    """Guarda una miniatura BMP de una imagen YUV 4:2:2 10 bits del ATEM. Devuelve el nombre."""
+def macro_kind(name):
+    n = name.upper()
+    for k in ("top", "wide", "spin"):
+        if re.search(r"\b%s\b" % k.upper(), n):
+            return k
+    return None
+
+
+def yuv_pixels(yuv, w, h, tw=320, th=180):
+    """Lee una imagen YUV 4:2:2 10 bits del ATEM a tamaño miniatura: filas de (r, g, b, alfa 0..1)."""
     if h >= 720:
         cr_r, cb_g, cr_g, cb_b = 1.5748, 0.1873, 0.4681, 1.8556
     else:
         cr_r, cb_g, cr_g, cb_b = 1.402, 0.344, 0.714, 1.772
     up = struct.unpack_from
-    rows = []
-    for ty in range(th - 1, -1, -1):            # BMP va de abajo hacia arriba
+    out = []
+    for ty in range(th):
         sy = ty * h // th
-        row = bytearray()
+        row = []
         for tx in range(tw):
             sx = tx * w // tw
             o = (sy * w + (sx & ~1)) * 4
             w1, w2 = up(">II", yuv, o)
-            yv = (w2 if sx & 1 else w1) & 0x3FF
+            px = w2 if sx & 1 else w1
+            yv = px & 0x3FF
             Y = (yv - 64) / 876.0
             cb = (((w1 >> 10) & 0x3FF) - 512) / 896.0
             cr = (((w2 >> 10) & 0x3FF) - 512) / 896.0
-            r, g, b = Y + cr_r * cr, Y - cb_g * cb - cr_g * cr, Y + cb_b * cb
-            row += bytes((min(255, max(0, int(b * 255 + .5))), min(255, max(0, int(g * 255 + .5))),
-                          min(255, max(0, int(r * 255 + .5)))))
-        rows.append(bytes(row) + bytes((-len(row)) % 4))
-    px = b"".join(rows)
+            al = min(1.0, max(0.0, (((px >> 20) & 0x3FF) - 64) / 876.0))
+            row.append((Y + cr_r * cr, Y - cb_g * cb - cr_g * cr, Y + cb_b * cb, al))
+        out.append(row)
+    return out
+
+
+def save_bmp(rows, name):
+    th, tw = len(rows), len(rows[0])
+    c = lambda v: min(255, max(0, int(v * 255 + .5)))
+    data = []
+    for row in reversed(rows):                 # BMP va de abajo hacia arriba
+        b = bytearray()
+        for r, g, bl, _a in row:
+            b += bytes((c(bl), c(g), c(r)))
+        data.append(bytes(b) + bytes((-len(b)) % 4))
+    px = b"".join(data)
     hdr = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + struct.pack("<IiiHHIIiiII", 40, tw, th, 1, 24, 0, len(px), 2835, 2835, 0, 0)
     tmp = os.path.join(MINI_DIR, name + ".tmp")
     with open(tmp, "wb") as f:
         f.write(hdr + px)
     os.replace(tmp, os.path.join(MINI_DIR, name))
     return name
+
+
+def yuv_thumb(yuv, w, h, name, tw=320, th=180):
+    """Guarda una miniatura BMP de una imagen YUV del ATEM. Devuelve el nombre."""
+    return save_bmp(yuv_pixels(yuv, w, h, tw, th), name)
+
+
+def comp_thumb(fondo, mascara, w, h, name, tw=320, th=180):
+    """Miniatura de un plano de ruleta: fondo con la máscara encima (cualquiera puede faltar)."""
+    rows = yuv_pixels(fondo, w, h, tw, th) if fondo else [[(0, 0, 0, 1)] * tw for _ in range(th)]
+    if mascara:
+        mk = yuv_pixels(mascara, w, h, tw, th)
+        rows = [[(r2 * a + r1 * (1 - a), g2 * a + g1 * (1 - a), b2 * a + b1 * (1 - a), 1)
+                 for (r1, g1, b1, _), (r2, g2, b2, a) in zip(ra, rb)] for ra, rb in zip(rows, mk)]
+    return save_bmp(rows, name)
+
+
+PLANOS = [("wide", 0, 2), ("spin", 1, 3), ("top", None, 19)]   # plano, posición del fondo, de la máscara
+
+
+def ruleta_thumbs(get, w, h, prefix):
+    """Arma las 3 miniaturas WIDE / SPIN / TOP. get(posición) devuelve el YUV o None (vacía)."""
+    names = []
+    for k, f, mk in PLANOS:
+        names.append(comp_thumb(get(f) if f is not None else None, get(mk), w, h, "%s_%s.bmp" % (prefix, k)))
+    return names
 
 
 class Atem:
@@ -369,6 +415,10 @@ class Atem:
         self.xfer_lock = threading.Lock()
         self.xfer_id = int(time.time()) % 30000
         self.dev_name = ""
+        # plano al aire de las ruletas (lo deciden sus macros WIDE / SPIN / TOP)
+        self.plano, self.plano_t, self.plano_n, self.plano_src = None, 0.0, 0, ""
+        self.top_durs, self.up_secs, self.watch = [], 0.0, False
+        self.macro_t = 0.0
         self.reset_state()
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -376,7 +426,7 @@ class Atem:
     def reset_state(self):
         self.st = {"model": "", "mes": {}, "inputs": {}, "macros": {}, "dsks": {},
                    "me_count": 1, "dsk_count": 0, "streaming": False, "recording": False,
-                   "res": None, "stills": {}}
+                   "res": None, "stills": {}, "mp": {}}
 
     def lookup_name(self):
         n = device_name(self.cfg["ip"])
@@ -389,6 +439,21 @@ class Atem:
     def me(self, i):
         return self.st["mes"].setdefault(i, {"pg": 0, "pv": 0, "style": 0, "inTr": False,
                                              "pos": 0, "ftb": False})
+
+    def set_plano(self, k, src):
+        now = time.time()
+        if k == self.plano:
+            return
+        if self.plano == "top" and self.plano_t:
+            self.top_durs = (self.top_durs + [now - self.plano_t])[-5:]
+        self.plano, self.plano_t, self.plano_src = k, now, src
+        self.plano_n += 1
+        if self.watch:
+            log("%s: plano %s (%s)" % (self.cfg["name"], k.upper(), src))
+
+    def top_window(self):
+        """Cuánto dura el TOP (lo mide de las vueltas anteriores; si no sabe, 20 s)."""
+        return min(self.top_durs) if self.top_durs else 20.0
 
     def snapshot(self):
         if not self.connected:
@@ -436,6 +501,22 @@ class Atem:
                 s["macros"][idx] = cstr(d[8:8 + nlen]) or "Macro %d" % (idx + 1)
             else:
                 s["macros"].pop(idx, None)
+        elif name == "MRPr":           # macro que está corriendo
+            idx = struct.unpack_from(">H", d, 2)[0]
+            if d[0] & 1:
+                k = macro_kind(s["macros"].get(idx, ""))
+                if k:
+                    self.macro_t = time.time()
+                    self.set_plano(k, "macro «%s»" % s["macros"].get(idx, ""))
+            return
+        elif name == "MPCE":           # qué still tiene cada media player
+            if d[1] == 1:
+                old = s["mp"].get(d[0])
+                s["mp"][d[0]] = d[2]
+                # sin macros reconocibles: el MP2 con la posición 20 (máscara top) indica TOP
+                if d[0] == 1 and old is not None and old != d[2] and time.time() - self.macro_t > 120:
+                    self.set_plano("top" if d[2] == 19 else "otro", "MP2 en posición %d" % (d[2] + 1))
+            return
         elif name == "StRS":
             s["streaming"] = bool(struct.unpack_from(">H", d, 0)[0] & STREAMING_ON)
         elif name == "RTMS":
@@ -813,7 +894,7 @@ class Hub:
         except OSError:
             names = []
         for n in names:
-            for kind in ("fondo", "vista"):
+            for kind in ("fondo", "vista", "wide", "spin", "top"):
                 if n.endswith("_%s.bmp" % kind):
                     did = n[:-len("_%s.bmp" % kind)]
                     try:
@@ -1099,6 +1180,11 @@ RULETA_SLOTS = [0, 1, 2, 3, 19]   # posiciones 1, 2, 3, 4 y 20: fondo wide, fond
 SLOT_NOMBRE = {0: "fondo wide", 1: "fondo spin", 2: "máscara wide", 3: "máscara spin", 19: "máscara top"}
 
 
+def dev_ruleta(did):
+    """¿Es una ruleta? Por el catálogo, o porque tiene cambios de ruleta programados (equipos de prueba)."""
+    return es_ruleta(did) or any(x.get("tipo") == "ruleta" and did in x["mesas"] for x in schedules)
+
+
 def es_ruleta(did):
     x = cat_entry(did)
     return bool(x and x.get("gameshow") and re.search(r"ROULETTE|ROU\b", x.get("juego", "") + " " + x.get("mesa", ""), re.I))
@@ -1121,6 +1207,84 @@ def m_get(m, key, slot):
 
 def m_set(m, key, slot, val):
     m.setdefault(key + "s", {})[str(slot)] = val
+
+
+class Cancelado(Exception):
+    pass
+
+
+SETTLE = 2.0      # segundos que se dejan pasar después de cada cambio de plano
+SIN_CICLO = 120   # si en este tiempo no cambia ningún plano, la mesa no está girando
+
+
+def esperar_plano(dev, m, quiero, cancelable=True):
+    """Espera un cambio de plano nuevo: quiero="top" (empieza el TOP) u "otro" (sale del TOP).
+    Devuelve la hora en que empezó ese plano, o None si la mesa no está girando (sin ciclo de macros)."""
+    t_ini, n_ini, sin_con = time.time(), dev.plano_n, None
+    while True:
+        if cancelable and m.get("cancelar"):
+            raise Cancelado()
+        if not dev.connected:
+            sin_con = sin_con or time.time()
+            if time.time() - sin_con > 90:
+                raise RuntimeError("se perdió la conexión esperando el plano")
+        else:
+            sin_con = None
+        p, t0 = dev.plano, dev.plano_t
+        if dev.plano_n > n_ini or (quiero == "otro" and p not in (None, "top")):
+            mp2 = dev.st["mp"].get(1)
+            ok = p == "top" if quiero == "top" else p not in (None, "top") and mp2 != 19
+            if ok and (quiero == "otro" or t0 > t_ini):
+                espera = t0 + SETTLE - time.time()
+                if espera > 0:
+                    time.sleep(espera)
+                if dev.plano == p and dev.plano_t == t0:
+                    return t0
+        if dev.plano_n == n_ini and time.time() - t_ini > SIN_CICLO:
+            return None
+        time.sleep(0.2)
+
+
+def escribir_ruleta(dev, sch, m, acciones, marca, verbo):
+    """Cambia las 5 posiciones de una ruleta sin que se vea al aire:
+    durante el TOP las de WIDE y SPIN (1-4); al volver a WIDE la máscara TOP (20).
+    acciones = {posición: función que escribe}; marca = "subido" o "restaurado" (una sola vez cada una)."""
+    cancelable = marca == "subido"
+    dev.watch = True
+    try:
+        pend = [k for k in (0, 1, 2, 3) if k in acciones and not m_get(m, marca, k)]
+        directo = False
+        while pend:
+            set_mesa(m, None, "esperando el plano TOP…")
+            t0 = esperar_plano(dev, m, "top", cancelable)
+            if t0 is None:
+                directo = True
+                log("%s: no veo cambios de plano en %d s (la mesa no está girando): cambio directo" % (dev.cfg["name"], SIN_CICLO))
+            win = dev.top_window()
+            for k in list(pend):
+                est = dev.up_secs or 5.0
+                if not directo and (dev.plano != "top" or time.time() - t0 + est + 1.5 > win):
+                    log("%s: no alcanza el tiempo del TOP; sigue en la próxima vuelta" % dev.cfg["name"])
+                    break
+                set_mesa(m, None, "%s %s (TOP al aire)…" % (verbo, SLOT_NOMBRE[k]) if not directo else "%s %s…" % (verbo, SLOT_NOMBRE[k]))
+                t = time.time()
+                acciones[k]()
+                dev.up_secs = max(dev.up_secs * 0.5, time.time() - t) if dev.up_secs else time.time() - t
+                m_set(m, marca, k, True)
+                save_schedules()
+                pend.remove(k)
+                log("%s: %s listo en %.1f s" % (dev.cfg["name"], SLOT_NOMBRE[k], time.time() - t))
+        if 19 in acciones and not m_get(m, marca, 19):
+            if not directo:
+                set_mesa(m, None, "esperando que salga el TOP para la máscara top…")
+                if esperar_plano(dev, m, "otro", cancelable) is None:
+                    log("%s: sin cambios de plano: cambio directo de la máscara top" % dev.cfg["name"])
+            set_mesa(m, None, "%s máscara top…" % verbo)
+            acciones[19]()
+            m_set(m, marca, 19, True)
+            save_schedules()
+    finally:
+        dev.watch = False
 
 
 def apply_one(dev, sch, m):
@@ -1152,6 +1316,34 @@ def apply_one(dev, sch, m):
             except Exception as e:
                 log("miniatura: %s" % e)
         save_schedules()
+    if ruleta:
+        try:
+            def leer(k):
+                pth = m_get(m, "respaldo", k)
+                if not pth:
+                    return None
+                with open(pth, "rb") as f:
+                    return f.read()
+            m["antesR"] = ruleta_thumbs(leer, w, h, "%s_%s_antes" % (sch["id"], dev.cfg["id"]))
+            save_schedules(); push_schedules()
+        except Exception as e:
+            log("miniaturas: %s" % e)
+
+        def subir(k):
+            with open(os.path.join(FONDOS_DIR, imgs[k][res]), "rb") as f:
+                yuv = f.read()
+            return lambda: dev.upload_still(k, yuv, (sch["nombre"][:50] + " " + SLOT_NOMBRE[k])[:60])
+        try:
+            escribir_ruleta(dev, sch, m, {k: subir(k) for k in imgs}, "subido", "subiendo")
+        except Cancelado:
+            hubo = any(m_get(m, "subido", k) for k in imgs)
+            set_mesa(m, "aplicado" if hubo else "pendiente", "cancelando…")
+            return
+        m["intentos"] = 0
+        set_mesa(m, "aplicado" if sch.get("fin") else "permanente")
+        log("%s: «%s» aplicado" % (dev.cfg["name"], sch["nombre"]))
+        refresh_minis(dev)
+        return
     # 2) subir cada imagen UNA sola vez (evita saltos al aire)
     first = None
     for slot, files in imgs.items():
@@ -1184,6 +1376,23 @@ def restore_one(dev, sch, m, final="terminado"):
     ruleta = sch.get("tipo") == "ruleta"
     set_mesa(m, "restaurando", "devolviendo lo original…")
     first = None
+    if ruleta:
+        acc = {}
+        for k in sch_imgs(sch):
+            path = m_get(m, "respaldo", k)
+            if path is None or not m_get(m, "subido", k):
+                continue                 # nunca se cambió esa posición
+            if path == "":
+                acc[k] = (lambda k=k: dev.clear_slot(k))
+            else:
+                acc[k] = (lambda k=k, path=path: dev.upload_still(k, open(path, "rb").read(), m_get(m, "respaldoNombre", k) or "Original"))
+        escribir_ruleta(dev, sch, m, acc, "restaurado", "devolviendo")
+        m["intentos"] = 0
+        m.pop("cancelar", None)
+        set_mesa(m, final)
+        log("%s: original restaurado" % dev.cfg["name"])
+        refresh_minis(dev)
+        return
     for slot in sch_imgs(sch):
         path = m_get(m, "respaldo", slot)
         if path is None or not m_get(m, "subido", slot):
@@ -1230,7 +1439,17 @@ def refresh_minis(dev, fondo_yuv=None, fondo=True):
         log("%s: foto de la mesa lista (%.0f s)" % (dev.cfg["name"], time.time() - t0))
     except Exception as e:
         msg = str(e)
-    if fondo and not fondo_yuv:
+    if fondo and not fondo_yuv and dev_ruleta(dev.cfg["id"]):
+        try:
+            dev.mini_busy = "leyendo los fondos…"
+            hub.devices_changed()
+
+            def get(k):
+                return dev.download_still(k) if dev.st["stills"].get(k, {}).get("used") else None
+            ruleta_thumbs(get, w, h, dev.cfg["id"])
+        except Exception as e:
+            msg = msg or "fondos: %s" % e
+    elif fondo and not fondo_yuv:
         try:
             dev.mini_busy = "leyendo el fondo…"
             hub.devices_changed()
@@ -1313,7 +1532,7 @@ def tick():
                     start_job(restore_one, dev, sch, m, "aplicado")
     reap_devices()
     for dev in list(devices.values()):   # fotos de cada mesa: una vez al día
-        last = max(dev.mini_time("fondo"), getattr(dev, "mini_try", 0))
+        last = max(dev.mini_time("fondo"), dev.mini_time("wide"), getattr(dev, "mini_try", 0))
         if dev.connected and time.time() - last > 86400:
             start_refresh(dev)
 
@@ -1347,12 +1566,13 @@ def sched_cmd(m):
                 return log("Para ruleta faltan imágenes: se necesitan las 5")
         else:
             ok = [d for d in m.get("mesas", []) if d in devices or (cat_entry(d) and not cat_entry(d)["gameshow"])]
+        ok = ok[:1]          # un cambio = una sola mesa
         mesas = {d: {"estado": "pendiente", "msg": "",
                      "nombre": devices[d].cfg["name"] if d in devices else cat_label(cat_entry(d))} for d in ok}
         if not mesas or not imgs or not m.get("inicio"):
             return log("Faltan datos: mesas, imagen o fecha de inicio")
         sch = {"id": sid, "tipo": tipo, "nombre": str(m.get("nombre") or "Fondo")[:60], "inicio": m["inicio"],
-               "fin": m.get("fin") or None, "thumb": m.get("thumb", ""), "imgs": imgs, "mesas": mesas,
+               "fin": m.get("fin") or None, "thumb": m.get("thumb", ""), "thumbs": [str(t) for t in (m.get("thumbs") or [])][:3], "imgs": imgs, "mesas": mesas,
                "creado": time.strftime("%Y-%m-%dT%H:%M")}
         with sched_lock:
             schedules.append(sch)
@@ -1380,9 +1600,10 @@ def sched_cmd(m):
         with sched_lock:
             schedules.remove(sch)
         for ms in sch["mesas"].values():
-            if ms.get("antes"):
-                try: os.remove(os.path.join(MINI_DIR, ms["antes"]))
-                except OSError: pass
+            for fn in [ms.get("antes")] + list(ms.get("antesR") or []):
+                if fn:
+                    try: os.remove(os.path.join(MINI_DIR, fn))
+                    except OSError: pass
         for fn in [f for v in sch_imgs(sch).values() for f in v.values()]:
             try: os.remove(os.path.join(FONDOS_DIR, fn))
             except OSError: pass
