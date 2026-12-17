@@ -19,6 +19,7 @@ SCHED_FILE = os.path.join(HOME, "programados.json")
 FONDOS_DIR = os.path.join(HOME, "fondos")
 RESP_DIR = os.path.join(HOME, "respaldos")
 MINI_DIR = os.path.join(HOME, "miniaturas")
+CATALOG_FILE = os.path.join(HOME, "catalogo.json")   # se queda solo en este equipo
 DEFAULT_CONFIG = {"port": 3000, "host": "127.0.0.1", "pin": "",
                   "devices": [{"id": "a", "name": "ATEM oficina", "ip": "192.168.121.69"}]}
 
@@ -94,6 +95,145 @@ def rle_decode(data, size):
 
 def cstr(b):
     return b.split(b"\0", 1)[0].decode("utf-8", "replace")
+
+
+# ---------- catálogo de mesas desde el Excel (solo biblioteca estándar) ----------
+import re, zipfile, io
+import xml.etree.ElementTree as ET
+
+_NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+       "r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+       "pr": "http://schemas.openxmlformats.org/package/2006/relationships"}
+_IP = re.compile(r"^\s*192\.168\.\d{1,3}\.\d{1,3}\s*$")
+_CODE = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
+_NO_ATEM = re.compile(r"ULTIMATTE|CONTROL REMOTO|HYPERDECK|TERANEX|^DM$|ENCODER|PANEL|GATEWAY|SUBNET|GPI|TALLY|RELU|VIDEO ?HUB", re.I)
+_GAMESHOW = re.compile(r"ROULETTE|ROU\b|TOP ?CARD|\bTC\b|BJ ?ONE|BLACK ?JACK ONE", re.I)
+
+
+def _col(ref):
+    n = 0
+    for ch in ref:
+        if ch.isalpha():
+            n = n * 26 + ord(ch.upper()) - 64
+        else:
+            break
+    return n
+
+
+def _is_green(fill):
+    if not fill:
+        return False
+    if fill[0] == "t":
+        return fill.split("|")[0] == "t9"            # acento 6 del tema (verde)
+    try:
+        r, g, b = int(fill[-6:-4], 16), int(fill[-4:-2], 16), int(fill[-2:], 16)
+        return g > r + 30 and g > b + 30
+    except ValueError:
+        return False
+
+
+def read_xlsx(data):
+    """Devuelve [(nombre_hoja, {(fila, col): (valor, relleno)})]."""
+    z = zipfile.ZipFile(io.BytesIO(data))
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", _NS):
+            shared.append("".join(t.text or "" for t in si.iter("{%s}t" % _NS["m"])))
+    fills, xfs = [], []
+    st = ET.fromstring(z.read("xl/styles.xml"))
+    for f in st.find("m:fills", _NS):
+        pf = f.find("m:patternFill", _NS)
+        fg = pf.find("m:fgColor", _NS) if pf is not None else None
+        if pf is None or pf.get("patternType") != "solid" or fg is None:
+            fills.append("")
+        elif fg.get("theme") is not None:
+            fills.append("t%s|%s" % (fg.get("theme"), fg.get("tint", "0")))
+        else:
+            fills.append(fg.get("rgb", ""))
+    for xf in st.find("m:cellXfs", _NS):
+        xfs.append(fills[int(xf.get("fillId", 0))] if xf.get("fillId") else "")
+    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    rels = {r.get("Id"): r.get("Target") for r in ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))}
+    out = []
+    for sh in wb.find("m:sheets", _NS):
+        tgt = rels[sh.get("{%s}id" % _NS["r"])].lstrip("/")
+        path = tgt if tgt.startswith("xl/") else "xl/" + tgt
+        cells = {}
+        for c in ET.fromstring(z.read(path)).iter("{%s}c" % _NS["m"]):
+            ref = c.get("r")
+            row = int("".join(ch for ch in ref if ch.isdigit()))
+            v = c.find("m:v", _NS)
+            t = c.get("t")
+            if t == "s" and v is not None:
+                val = shared[int(v.text)]
+            elif t == "inlineStr":
+                val = "".join(x.text or "" for x in c.iter("{%s}t" % _NS["m"]))
+            else:
+                val = v.text if v is not None else None
+            fill = xfs[int(c.get("s"))] if c.get("s") else ""
+            if val is not None or fill:
+                cells[(row, _col(ref))] = (val, fill)
+        out.append((sh.get("name").strip(), cells))
+    return out
+
+
+def parse_catalog(data):
+    mesas = []
+    for sheet, cells in read_xlsx(data):
+        maxr = max([r for r, _ in cells] or [0])
+        heads = []
+        for (r, c), (v, _) in cells.items():
+            if r <= 3 and isinstance(v, str) and not _IP.match(v):
+                m = _CODE.search(v)
+                if m and not re.search(r"ATEM|CL\d|ULTIMATTE", v, re.I):
+                    heads.append((c, m.group(1), v.strip()))
+        heads.sort()
+        enc_cols = {c for (r, c), (v, _) in cells.items() if r <= 4 and isinstance(v, str) and "ENCODER" in v.upper()}
+        seen = {}
+        for r in range(3, maxr + 1):
+            row = sorted((c, v, f) for (rr, c), (v, f) in cells.items() if rr == r)
+            for c, v, f in row:
+                if not (isinstance(v, str) and _IP.match(v)) or c in enc_cols or v.strip().startswith("192.168.116."):
+                    continue
+                blk = [h for h in heads if h[0] <= c + 1] or heads[:1]
+                if not blk:
+                    continue
+                bcol, code, title = blk[-1]
+                if len(heads) == 1:
+                    bcol = 1
+                nxt = [h[0] for h in heads if h[0] > blk[-1][0]]
+                end = min(nxt) if nxt else 999
+                right = [(cc, vv, ff) for cc, vv, ff in row if c < cc < min(end, c + 4) and vv is not None]
+                texts = [str(vv).strip() for cc, vv, ff in right
+                         if isinstance(vv, str) and not _IP.match(vv) and not re.match(r"^\d+(\.\d+)*$", vv.strip())
+                         and not re.match(r"^ENC", vv.strip(), re.I)]
+                left = [str(vv).strip() for cc, vv, ff in row if bcol <= cc < c and isinstance(vv, str)
+                        and vv.strip().upper() not in ("OK", "N/A")]
+                parts = [p for p in left + texts[:2] if p]
+                lab = " / ".join(parts)
+                if not lab or _NO_ATEM.search(lab):
+                    continue
+                key = (code, title)
+                seen[key] = seen.get(key, 0) + 1
+                mcl = re.search(r"CL\s*(\d+)", lab, re.I)
+                cl = int(mcl.group(1)) if mcl else seen[key]
+                cliente = [p for p in parts if not re.match(r"^ATEM\b", p, re.I)]
+                cliente = re.sub(r"^CL\s*\d+\s*[-–]?\s*", "", cliente[0], flags=re.I).strip() if cliente else ""
+                if cliente.upper().startswith("ATEM"):
+                    cliente = ""
+                fill = f or (right[0][2] if right else "")
+                seg = code.split(".")
+                mesas.append({
+                    "id": "c" + v.strip(), "ip": v.strip(),
+                    "piso": seg[0], "estudio": ".".join(seg[:2]), "mesa": code,
+                    "juego": re.sub(r"\s*\d+(\.\d+)*\s*$", "", title).strip(),
+                    "cl": cl, "cliente": cliente, "verde": _is_green(fill),
+                    "gameshow": bool(_GAMESHOW.search(title) or _GAMESHOW.search(sheet)),
+                })
+    uniq = {}
+    for m in mesas:
+        uniq.setdefault(m["ip"], m)
+    return list(uniq.values())
 
 
 # ---------- nombre del equipo (Bonjour / mDNS) ----------
@@ -660,13 +800,33 @@ class Hub:
 
     def device_list(self):
         return [{"id": d.cfg["id"], "name": d.cfg["name"], "ip": d.cfg["ip"], "connected": d.connected, "devName": d.dev_name,
-                 "fondo": d.cfg.get("fondo", "still"), "hdInput": d.cfg.get("hdInput", 3),
+                 "ondemand": bool(d.cfg.get("ondemand")),
                  "mini": {"fondo": d.mini_time("fondo"), "vista": d.mini_time("vista"),
                           "msg": getattr(d, "mini_msg", ""), "busy": getattr(d, "mini_busy", "")}}
                 for d in devices.values()]
 
+    def minis(self):
+        """Fotos guardadas de cada mesa (también de mesas del catálogo ya desconectadas)."""
+        out = {}
+        try:
+            names = os.listdir(MINI_DIR)
+        except OSError:
+            names = []
+        for n in names:
+            for kind in ("fondo", "vista"):
+                if n.endswith("_%s.bmp" % kind):
+                    did = n[:-len("_%s.bmp" % kind)]
+                    try:
+                        out.setdefault(did, {})[kind] = int(os.path.getmtime(os.path.join(MINI_DIR, n)))
+                    except OSError:
+                        pass
+        for did, d in devices.items():
+            e = out.setdefault(did, {})
+            e["msg"], e["busy"] = getattr(d, "mini_msg", ""), getattr(d, "mini_busy", "")
+        return out
+
     def devices_changed(self):
-        self.push({"type": "devices", "list": self.device_list()})
+        self.push({"type": "devices", "list": self.device_list(), "minis": self.minis()})
 
     def state_changed(self, did):
         self.dirty.add(did)
@@ -683,6 +843,53 @@ class Hub:
 
 hub = Hub()
 devices = {}
+catalog = []   # mesas importadas del Excel (no se conectan hasta que hagan falta)
+
+
+def cat_entry(did):
+    return next((x for x in catalog if x["id"] == did), None)
+
+
+def cat_label(x):
+    return "%s CL%s%s" % (x["mesa"], x["cl"], (" · " + x["cliente"]) if x.get("cliente") else "")
+
+
+def get_dev(did):
+    """Devuelve el equipo; si es una mesa del catálogo, abre la conexión solo ahora."""
+    d = devices.get(did)
+    if d:
+        d.last_use = time.time()
+        return d
+    x = cat_entry(did)
+    if not x:
+        return None
+    d = Atem({"id": did, "name": cat_label(x), "ip": x["ip"], "ondemand": True})
+    d.last_use = time.time()
+    devices[did] = d
+    log("Conectando a %s (%s)…" % (d.cfg["name"], x["ip"]))
+    hub.devices_changed()
+    return d
+
+
+def reap_devices():
+    """Cierra las conexiones a mesas del catálogo que llevan 2 minutos sin uso."""
+    with sched_lock:
+        needed = {did for sch in schedules for did, m in sch["mesas"].items()
+                  if m["estado"] in ("aplicando", "restaurando") or m.get("cancelar")}
+    for did, d in list(devices.items()):
+        if d.cfg.get("ondemand") and did not in busy and did not in needed \
+                and time.time() - getattr(d, "last_use", 0) > 120:
+            d.stop()
+            devices.pop(did, None)
+            hub.devices_changed()
+
+
+def load_catalog():
+    global catalog
+    if os.path.exists(CATALOG_FILE):
+        with open(CATALOG_FILE, encoding="utf-8") as f:
+            catalog = json.load(f)
+
 server = None
 config = {}
 VERSION = "dev"
@@ -743,7 +950,8 @@ class Handler(BaseHTTPRequestHandler):
                     return out(json.dumps({"type": "auth", "ok": False}))
                 out(json.dumps({"type": "auth", "ok": True}))
                 out(json.dumps({"type": "hello", "version": VERSION, "updatable": True}))
-                out(json.dumps({"type": "devices", "list": hub.device_list()}))
+                out(json.dumps({"type": "devices", "list": hub.device_list(), "minis": hub.minis()}))
+                out(json.dumps({"type": "catalog", "list": catalog}))
                 for did, d in list(devices.items()):
                     out(json.dumps({"type": "state", "id": did, "state": d.snapshot()}))
                 with sched_lock:
@@ -767,6 +975,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         u = urlparse(self.path)
         q = parse_qs(u.query)
+        if u.path == "/catalogo" and self.authed(q):
+            global catalog
+            try:
+                lst = parse_catalog(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            except Exception as e:
+                return self.reply(400, ("No se pudo leer el Excel: %s" % e).encode())
+            if not lst:
+                return self.reply(400, "No encontré direcciones IP de ATEM en ese Excel".encode())
+            catalog = lst
+            tmp = CATALOG_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(catalog, f, ensure_ascii=False, indent=0)
+            os.replace(tmp, CATALOG_FILE)
+            log("Catálogo cargado: %d ATEM (%d al aire)" % (len(lst), sum(1 for x in lst if x["verde"])))
+            hub.push({"type": "catalog", "list": catalog})
+            return self.reply(200, json.dumps({"n": len(lst)}).encode(), "application/json")
         if u.path != "/cmd" or not self.authed(q):
             return self.reply(403)
         try:
@@ -801,7 +1025,21 @@ def handle_cmd(m):
             d.cfg["hdInput"] = int(m.get("hdInput") or 3)
             save_config(); hub.devices_changed()
     elif c == "refreshMinis":
-        d = devices.get(m.get("dev"))
+        d = get_dev(m.get("dev"))
+        if d and not d.connected and not m.get("_esperado"):
+            d.mini_busy = "conectando…"
+            hub.devices_changed()
+
+            def later(d=d):
+                for _ in range(48):
+                    time.sleep(0.25)
+                    if d.connected:
+                        break
+                d.mini_busy = ""
+                d.last_use = time.time()
+                handle_cmd(dict(m, _esperado=True))
+            threading.Thread(target=later, daemon=True).start()
+            return
         if d:
             if not start_refresh(d, fondo=False):
                 why = "sin conexión" if not d.connected else "ocupada (%s), intenta en un momento" % busy.get(d.cfg["id"], "")
@@ -883,7 +1121,10 @@ def apply_one(dev, sch, m):
         m["subido"] = True
         save_schedules()
         dev.set_media_player_still(0, 0)
-    if dev.cfg.get("fondo") == "hyperdeck":
+    pg = dev.me(0)["pg"]
+    if "pgAntes" not in m:
+        m["pgAntes"] = pg
+    if pg and pg != 3010:   # el fondo venía de otra fuente (HyperDeck): poner el still al aire
         dev.command("CPgI", struct.pack(">BxH", 0, 3010))
     m["intentos"] = 0
     set_mesa(m, "aplicado" if sch.get("fin") else "permanente")
@@ -900,8 +1141,8 @@ def restore_one(dev, sch, m, final="terminado"):
         m["restaurado"] = True
         save_schedules()
         dev.set_media_player_still(0, 0)
-    if dev.cfg.get("fondo") == "hyperdeck":
-        dev.command("CPgI", struct.pack(">BxH", 0, int(dev.cfg.get("hdInput", 3))))
+    if m.get("pgAntes") and m["pgAntes"] != 3010 and dev.me(0)["pg"] == 3010:
+        dev.command("CPgI", struct.pack(">BxH", 0, int(m["pgAntes"])))   # volver al HyperDeck
     m["intentos"] = 0
     m.pop("cancelar", None)
     set_mesa(m, final)
@@ -993,17 +1234,23 @@ def tick():
                 elif st == "pendiente" and now >= ini:
                     if fin and now >= fin:
                         set_mesa(m, "omitido", "el programa estuvo cerrado durante todo el periodo")
-                    elif not dev:
+                    elif not dev and not cat_entry(did):
                         set_mesa(m, None, "la mesa ya no está en la lista")
+                    elif not dev:
+                        get_dev(did)
+                        set_mesa(m, None, "conectando…")
                     elif not dev.connected:
                         if m.get("msg") != "esperando conexión":
                             set_mesa(m, None, "esperando conexión")
                     else:
                         start_job(apply_one, dev, sch, m, "pendiente")
+                elif st in ACTIVE and (m.get("cancelar") or (fin and now >= fin)) and not dev and cat_entry(did):
+                    get_dev(did)
                 elif st in ACTIVE and m.get("cancelar") and dev and dev.connected:
                     start_job(restore_one, dev, sch, m, st, "cancelado")
                 elif st == "aplicado" and fin and now >= fin and dev and dev.connected:
                     start_job(restore_one, dev, sch, m, "aplicado")
+    reap_devices()
     for dev in list(devices.values()):   # fotos de cada mesa: una vez al día
         last = max(dev.mini_time("fondo"), getattr(dev, "mini_try", 0))
         if dev.connected and time.time() - last > 86400:
@@ -1030,7 +1277,9 @@ def sched_cmd(m):
             with open(os.path.join(FONDOS_DIR, fn), "wb") as f:
                 f.write(base64.b64decode(b64))
             imgs[res] = fn
-        mesas = {d: {"estado": "pendiente", "msg": ""} for d in m.get("mesas", []) if d in devices}
+        ok = [d for d in m.get("mesas", []) if d in devices or (cat_entry(d) and not cat_entry(d)["gameshow"])]
+        mesas = {d: {"estado": "pendiente", "msg": "",
+                     "nombre": devices[d].cfg["name"] if d in devices else cat_label(cat_entry(d))} for d in ok}
         if not mesas or not imgs or not m.get("inicio"):
             return log("Faltan datos: mesas, imagen o fecha de inicio")
         sch = {"id": sid, "nombre": str(m.get("nombre") or "Fondo")[:60], "inicio": m["inicio"],
@@ -1141,6 +1390,7 @@ def main():
     else:
         config = json.loads(json.dumps(DEFAULT_CONFIG)); save_config()
     config.setdefault("devices", [])
+    load_catalog()
     for cfg in config["devices"]:
         devices[cfg["id"]] = Atem(cfg)
     os.makedirs(FONDOS_DIR, exist_ok=True)

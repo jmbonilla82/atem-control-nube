@@ -89,7 +89,17 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .chk{display:flex!important;grid-template-columns:none;align-items:center;gap:10px;color:var(--ink)!important;font-size:15px!important;min-height:36px}
 .chk input{width:20px;height:20px;accent-color:var(--amber)}
 .tag2{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
-#mesas{display:grid;gap:2px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--well)}
+#mesas{display:grid;gap:2px;max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--well)}
+.mhd{display:flex;justify-content:space-between;align-items:baseline}#mCount{font-size:13px;color:var(--amber)}
+.mtools{display:flex;gap:8px;align-items:center;margin:4px 0 6px}.mtools input[type=search]{flex:1;min-width:0;font:15px Inter,sans-serif;background:var(--well);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.chk.sm{font-size:13px!important;min-height:0;white-space:nowrap}
+#mesas details{margin-left:4px}#mesas details details{margin-left:16px}#mesas summary{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px;list-style:none}
+#mesas summary::-webkit-details-marker{display:none}#mesas summary::before{content:'▸';color:var(--dim);width:10px}#mesas details[open]>summary::before{content:'▾'}
+#mesas .cnt{color:var(--dim);font-size:12px}#mesas .leaf{margin-left:34px;min-height:30px;font-size:14px!important}#mesas .ip{color:var(--dim);font-size:12px}
+#mesas .leaf.gs{opacity:.55}.tag2.on{color:#7ee08a;border-color:#2f6b37}
+.catbox{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--well)}.catbox p{margin:0}
+.filebtn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 14px;cursor:pointer;color:var(--ink)!important;background:#23272d}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .primary,.primary:hover{background:var(--amber);color:#1b1200;border-color:#ffd27a;min-height:52px;font-size:18px}
 .sch{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:10px}
 .sch:first-child{border-top:0;padding-top:0}
@@ -140,7 +150,9 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
         <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
         <div class="col">
           <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
-          <div><span class="lbl" style="font-size:14px">Mesas</span><div id="mesas"></div></div>
+          <div><div class="mhd"><span class="lbl" style="font-size:14px">Mesas</span><span id="mCount"></span></div>
+          <div class="mtools"><input type="search" id="mSearch" placeholder="Buscar: 7.3.1, CL2, Luckyones, IP…" aria-label="Buscar mesa"><label class="chk sm"><input type="checkbox" id="mAll"> Ver todos</label></div>
+          <div id="mesas"></div></div>
         </div>
         <div class="col">
           <label>Desde<input type="datetime-local" id="sIni"></label>
@@ -188,6 +200,9 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 <dialog id="dlg">
   <form id="addF" method="dialog">
     <h2 style="margin:0">Equipos ATEM</h2>
+    <div class="catbox"><b>Catálogo de mesas</b><p class="note" id="catInfo">Sin cargar.</p>
+      <label class="filebtn">Cargar Excel de IPs<input type="file" id="catFile" accept=".xlsx"></label></div>
+    <b style="font-size:14px">Equipos de prueba</b>
     <ul class="devs" id="devList"></ul>
     <label>Nombre<input type="text" id="nName" placeholder="Estudio A"></label>
     <label>IP del ATEM<input type="text" id="nIp" placeholder="192.168.10.240" inputmode="decimal"></label>
@@ -201,7 +216,7 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STY=[['MIX',0],['DIP',1],['WIPE',2],['STING',4]];
-const app={live:false,es:null,pin:'',devices:[],states:{},dev:null,me:0,t0:0,ui:{}};
+const app={live:false,es:null,pin:'',devices:[],states:{},dev:null,me:0,t0:0,ui:{},catalog:[],minis:{},sel:new Set(),open:new Set(),gIds:{}};
 try{app.dev=localStorage.getItem('atem.dev');app.me=+localStorage.getItem('atem.me')||0}catch{}
 
 const log=t=>{const li=document.createElement('li'),tm=document.createElement('time'),b=document.createElement('b');tm.textContent=new Date().toLocaleTimeString('es',{hour12:false});b.textContent=t;li.append(tm,b);$('log').prepend(li);while($('log').children.length>60)$('log').lastChild.remove()};
@@ -253,7 +268,7 @@ function startDemo(reason){
  app.live=false;app.devices=demo.devices;app.devices.forEach((d,i)=>app.states[d.id]=demo.make(i?4:1));
  status('', 'Modo demo · '+reason);
  $('foot').textContent='Modo demo: todo es simulado y los nombres e IPs son de ejemplo. Para controlar ATEM reales, abre esta página desde el puente instalado en un equipo de la red de la oficina.';
- pickDev();render();renderMesas();renderSch();
+ pickDev();render();renderMesas();renderSch();renderCat();
 }
 
 function startLive(pin){
@@ -266,7 +281,8 @@ function startLive(pin){
   const m=JSON.parse(e.data);
   if(m.type==='auth'){if(!m.ok){es.close();$('pinBox').style.display='flex';status('off','Se necesita PIN')}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
   if(m.type==='hello'){if(app.version&&app.version!==m.version)return location.reload();app.version=m.version;$('upd').hidden=!m.updatable;$('foot').textContent=`Conectado al puente local · versión ${m.version}. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.`}
-  if(m.type==='devices'){app.devices=m.list;pickDev();render();renderMesas();renderSch()}
+  if(m.type==='devices'){app.devices=m.list;app.minis=m.minis||{};pickDev();render();renderMesas();renderSch()}
+  if(m.type==='catalog'){app.catalog=m.list||[];renderMesas();renderCat();renderSch()}
   if(m.type==='schedules'){app.schedules=m.list;renderSch()}
   if(m.type==='state'){app.states[m.id]=m.state;if(m.id===app.dev)render()}
   if(m.type==='log')log(m.text);
@@ -280,7 +296,7 @@ function pickDev(){
  if(!app.devices.find(d=>d.id===app.dev))app.dev=app.devices[0]?.id||null;
  $('dev').innerHTML=app.devices.length?app.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.name)}${dn(d)} · ${esc(d.ip)}${d.connected?'':' (sin conexión)'}</option>`).join(''):'<option>Sin equipos</option>';
  if(app.dev)$('dev').value=app.dev;
- $('devList').innerHTML=app.devices.map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)}${dn(d)} · ${esc(d.ip)}</span><span style="display:flex;gap:6px;align-items:center"><select data-fd="${esc(d.id)}" aria-label="Fondo de ${esc(d.name)}"><option value="still" ${d.fondo!=='hyperdeck'?'selected':''}>Fondo: still</option><option value="hyperdeck" ${d.fondo==='hyperdeck'?'selected':''}>Fondo: HyperDeck</option></select>${d.fondo==='hyperdeck'?`<input type="number" min="1" max="40" value="${+d.hdInput||3}" data-hd="${esc(d.id)}" title="Entrada del HyperDeck" aria-label="Entrada del HyperDeck" style="width:64px">`:''}${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</span></li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
+ $('devList').innerHTML=app.devices.filter(d=>!d.ondemand).map(d=>`<li><span><span class="dot ${d.connected?'on':'off'}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)}${dn(d)} · ${esc(d.ip)}</span><span style="display:flex;gap:6px;align-items:center">${app.live?`<button type="button" data-rm="${esc(d.id)}">Quitar</button>`:''}</span></li>`).join('')||'<li class="empty">Aún no hay equipos.</li>';
 }
 
 function render(){
@@ -336,7 +352,6 @@ $('dev').onchange=e=>{app.dev=e.target.value;app.ui={};try{localStorage.setItem(
 $('me').onchange=e=>{app.me=+e.target.value;app.ui={};try{localStorage.setItem('atem.me',app.me)}catch{};render()};
 $('cfg').onclick=()=>{$('dlgNote').textContent=app.live?'Los equipos quedan guardados en el puente.':'En modo demo no se pueden agregar equipos reales.';$('addB').disabled=!app.live;$('dlg').showModal()};
 $('upd').onclick=()=>{send({cmd:'update'});status('','Actualizando…')};
-$('devList').addEventListener('change',e=>{const t=e.target,id=t.dataset.fd||t.dataset.hd;if(!id)return;const d=app.devices.find(x=>x.id===id);const fondo=t.dataset.fd?t.value:d.fondo,hd=t.dataset.hd?+t.value:(d.hdInput||3);if(app.live)send({cmd:'setDevice',dev:id,fondo,hdInput:hd});else{d.fondo=fondo;d.hdInput=hd;pickDev();renderMesas()}});
 $('closeB').onclick=()=>$('dlg').close();
 $('addF').onsubmit=e=>{e.preventDefault();const ip=$('nIp').value.trim();if(!ip)return;send({cmd:'addDevice',ip,name:$('nName').value.trim()||ip});$('nIp').value=$('nName').value='';log('Agregando equipo '+ip)};
 $('pinBox').onsubmit=e=>{e.preventDefault();startLive($('pin').value)};
@@ -380,10 +395,43 @@ function toYUV(w,h){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD)
  let b='';for(let i=0;i<out.length;i+=0x8000)b+=String.fromCharCode.apply(null,out.subarray(i,i+0x8000));return btoa(b);
 }
 
-function renderMesas(){
- const sel=new Set([...document.querySelectorAll('#mesas input:checked')].map(i=>i.value));
- $('mesas').innerHTML=app.devices.map(d=>`<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id)?'checked':''}> ${esc(d.name)}${dn(d)} <span class="tag2">${d.fondo==='hyperdeck'?'HyperDeck':'Still'}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}</label>`).join('')||'<p class="empty">Agrega mesas en Equipos.</p>';
+function renderCat(){
+ const c=app.catalog;$('catInfo').textContent=c.length?`${c.length} ATEM cargados · ${c.filter(x=>x.verde).length} al aire · ${c.filter(x=>x.gameshow).length} de Game Show. Se guarda solo en este equipo.`:'Sin cargar. Sube el Excel de IPs (los verdes = al aire).';
 }
+const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+function renderMesas(){
+ const q=$('mSearch').value.trim().toLowerCase(),all=$('mAll').checked,G={};app.gIds=G;
+ const leaf=(id,txt,extra,dis)=>`<label class="chk leaf${dis?' gs':''}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}> ${txt}${extra}</label>`;
+ const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${n}</span></summary>${inner}</details>`};
+ const own=app.devices.filter(d=>!d.ondemand&&(!q||(d.name+' '+d.ip+' '+(d.devName||'')).toLowerCase().includes(q)));
+ let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,`${esc(d.name)}${dn(d)}`,` <span class="ip">${esc(d.ip)}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}`)).join('')):'';
+ const items=app.catalog.filter(x=>(all||x.verde)&&(!q||[x.mesa,'cl'+x.cl,x.cliente,x.ip,x.juego].join(' ').toLowerCase().includes(q)));
+ const by=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return [...m.entries()].sort((a,b)=>nat(a[0],b[0]))};
+ const lf=x=>leaf(x.id,`CL${x.cl}${x.cliente?' · '+esc(x.cliente):''}`,` <span class="ip">${esc(x.ip)}</span>${x.verde?' <span class="tag2 on">Al aire</span>':''}${x.gameshow?' <span class="tag2">Game Show</span>':''}`,x.gameshow);
+ const ok=xs=>xs.filter(x=>!x.gameshow).map(x=>x.id);
+ for(const [p,ps] of by(items,x=>x.piso)){
+  let hp='';
+  for(const [e,es] of by(ps,x=>x.estudio)){
+   const juego=es[0].juego,gs=es.every(x=>x.gameshow);
+   let he='';
+   if(es.every(x=>x.mesa===x.estudio))he=es.sort((a,b)=>a.cl-b.cl).map(lf).join('');
+   else for(const [me,ms] of by(es,x=>x.mesa))he+=grp('m'+me,`Mesa ${esc(me)}`,ok(ms),ms.sort((a,b)=>a.cl-b.cl).map(lf).join(''));
+   hp+=grp('e'+e,`Estudio ${esc(e)} · ${esc(juego)}${gs?' <span class="tag2">Game Show</span>':''}`,ok(es),he);
+  }
+  h+=grp('p'+p,`Piso ${esc(p)}`,ok(ps),hp);
+ }
+ $('mesas').innerHTML=h||`<p class="empty">${app.catalog.length?'Nada coincide con la búsqueda.':'Carga el Excel de IPs en Equipos.'}</p>`;
+ document.querySelectorAll('#mesas input[data-g]').forEach(i=>{const ids=G[i.dataset.g]||[],n=ids.filter(x=>app.sel.has(x)).length;i.checked=!!ids.length&&n===ids.length;i.indeterminate=n>0&&n<ids.length});
+ $('mCount').textContent=app.sel.size?`${app.sel.size} seleccionada${app.sel.size>1?'s':''}`:'';
+}
+$('mesas').addEventListener('click',e=>{const i=e.target.closest('input[data-g]');if(!i)return;e.preventDefault();e.stopPropagation();
+ const ids=app.gIds[i.dataset.g]||[],all=ids.length&&ids.every(x=>app.sel.has(x));ids.forEach(x=>all?app.sel.delete(x):app.sel.add(x));renderMesas()});
+$('mesas').addEventListener('change',e=>{const i=e.target;if(!i.dataset.id)return;i.checked?app.sel.add(i.dataset.id):app.sel.delete(i.dataset.id);renderMesas()});
+$('mesas').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.k&&!$('mSearch').value)d.open?app.open.add(d.dataset.k):app.open.delete(d.dataset.k)},true);
+$('mSearch').oninput=renderMesas;$('mAll').onchange=renderMesas;
+$('catFile').onchange=async()=>{const f=$('catFile').files[0];if(!f)return;$('catInfo').textContent='Leyendo el Excel…';
+ try{const r=await fetch('/catalogo'+(app.pin?'?pin='+encodeURIComponent(app.pin):''),{method:'POST',body:f});const t=await r.text();if(!r.ok)throw new Error(t||r.status);}
+ catch(x){$('catInfo').textContent='No se pudo cargar: '+x.message}$('catFile').value=''};
 function renderSch(){
  const L=[...app.schedules].sort((a,b)=>b.inicio.localeCompare(a.inicio));
  const img=(src,txt)=>src?`<img src="${esc(src)}" alt="">`:`<div class="ph">${txt}</div>`;
@@ -391,20 +439,20 @@ function renderSch(){
  $('schList').innerHTML=L.map(x=>{const ms=Object.entries(x.mesas),act=ms.some(([,m])=>['pendiente','aplicado','permanente','aplicando'].includes(m.estado)),live=ms.some(([,m])=>['aplicado','permanente','aplicando','restaurando'].includes(m.estado));
   return `<div class="sch"><div class="schHd"><div><h3>${esc(x.nombre)}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
   <div class="acts">${act?`<button data-cs="${esc(x.id)}">${live?'Cancelar y restaurar':'Cancelar'}</button>`:''}${live?'':`<button data-ds="${esc(x.id)}">Eliminar</button>`}</div></div>
-  ${ms.map(([id,m])=>{const d=app.devices.find(d=>d.id===id),mi=d?.mini||{};
+  ${ms.map(([id,m])=>{const d=app.devices.find(d=>d.id===id),mi=app.minis[id]||d?.mini||{};
    const antes=m.antes?'/mini/'+m.antes:(mi.fondo&&['pendiente','cancelado','omitido'].includes(m.estado)?`/mini/${id}_fondo.bmp?v=${mi.fondo}`:'');
    return `<div class="mrow">
     <figure>${img(antes,'Sin foto')}<figcaption>Actual</figcaption></figure><span class="arr">→</span>
     <figure>${img(x.thumb,'Sin foto')}<figcaption>Futuro</figcaption></figure>
     <figure>${img(mi.vista?`/mini/${id}_vista.bmp?v=${mi.vista}`:'',mi.msg?esc(mi.msg):'Sin foto')}<figcaption>${mi.busy?`<span class="busy">${esc(mi.busy)}</span>`:`Mesa ahora${mi.vista?' · '+hora(mi.vista):''}`}${app.live?` <button class="rf${mi.busy?' spin':''}" data-rf="${esc(id)}" ${mi.busy?'disabled':''} title="Tomar foto ahora" aria-label="Tomar foto ahora">↻</button>`:''}</figcaption>${mi.msg&&mi.vista?`<small class="err">${esc(mi.msg)}</small>`:''}</figure>
-    <div class="mi"><b>${esc(d?.name||id)}${d?dn(d):''}</b><span class="chip ${esc(m.estado)}" title="${esc(m.msg||'')}">${LBL[m.estado]||esc(m.estado)}${m.msg?' · '+esc(m.msg):''}</span></div></div>`}).join('')}</div>`}).join('')||'<p class="empty">Todavía no hay cambios programados.</p>';
+    <div class="mi"><b>${esc(m.nombre||d?.name||id)}${d?dn(d):''}</b><span class="chip ${esc(m.estado)}" title="${esc(m.msg||'')}">${LBL[m.estado]||esc(m.estado)}${m.msg?' · '+esc(m.msg):''}</span></div></div>`}).join('')}</div>`}).join('')||'<p class="empty">Todavía no hay cambios programados.</p>';
 }
 $('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.cs){send({cmd:'cancelSchedule',id:b.dataset.cs});b.disabled=true}
  if(b.dataset.ds){send({cmd:'deleteSchedule',id:b.dataset.ds})}
  if(b.dataset.rf){send({cmd:'refreshMinis',dev:b.dataset.rf});b.disabled=true;setTimeout(renderSch,90000)}});
 $('sf').onsubmit=async e=>{e.preventDefault();
- const mesas=[...document.querySelectorAll('#mesas input:checked')].map(i=>i.value),perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
+ const mesas=[...app.sel],perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
  const err=!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
  if(err){$('sNote').textContent=err;return}
  $('sBtn').disabled=true;$('sNote').textContent='Preparando la imagen…';await new Promise(r=>setTimeout(r,30));
@@ -413,7 +461,7 @@ $('sf').onsubmit=async e=>{e.preventDefault();
   for(const r of res){const [w,h]=r.split('x').map(Number);imagenes[r]=toYUV(w,h)}
   const thumb=drawCover(320,180).toDataURL('image/jpeg',0.8);
   send({cmd:'schedule',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imagenes,thumb});
-  $('sNote').textContent='Listo. Queda en la lista de la derecha.';
+  $('sNote').textContent='Listo. Quedó en la lista de cambios programados.';app.sel.clear();renderMesas();
   imgEl=null;$('prev').hidden=true;$('dropTxt').hidden=false;$('sImg').value='';$('sNom').value='';
  }catch(x){$('sNote').textContent='No se pudo preparar: '+x.message}
  $('sBtn').disabled=false;
