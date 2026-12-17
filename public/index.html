@@ -86,6 +86,11 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .drop{display:grid;place-items:center;aspect-ratio:16/9;border:2px dashed var(--line);border-radius:10px;background:var(--well);color:var(--dim);cursor:pointer;overflow:hidden;position:relative;text-align:center;padding:8px}
 .drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tipo{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 4px}.tipo label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
+.tipo label:has(input:checked){border-color:var(--amber);color:var(--amber)}.tipo input{accent-color:var(--amber)}
+[hidden]{display:none!important}.drop.sm::after{content:attr(data-label);position:absolute;left:6px;bottom:6px;font-size:11px;background:#000a;color:#fff;padding:1px 6px;border-radius:4px;pointer-events:none}
+.rdrops{display:grid;grid-template-columns:1fr 1fr;gap:8px}.drop.sm{font-size:13px;padding:4px}.drop.sm small{font-size:11px}
+.drop.mask{background:repeating-conic-gradient(#1a1d22 0 25%,#0d0f12 0 50%) 0 0/16px 16px}.drop.mask img{object-fit:contain}
 .chk{display:flex!important;grid-template-columns:none;align-items:center;gap:10px;color:var(--ink)!important;font-size:15px!important;min-height:36px}
 .chk input{width:20px;height:20px;accent-color:var(--amber)}
 .tag2{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
@@ -150,8 +155,18 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
   <section class="fnd">
     <form class="card form" id="sf">
       <h2 style="margin:0;color:var(--ink);font-size:22px">Nuevo cambio de fondo</h2>
+      <div class="tipo" role="radiogroup" aria-label="Tipo de mesa"><label><input type="radio" name="tipo" value="bj" checked> Blackjack · 1 fondo</label><label><input type="radio" name="tipo" value="ruleta"> Ruleta · 5 imágenes</label></div>
       <div class="hz">
+        <div>
         <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
+        <div class="rdrops" id="rdrops" hidden>
+          <div class="drop sm" data-slot="0" data-label="Fondo WIDE"><span>Fondo WIDE<br><small>posición 1</small></span><img alt="" hidden><input type="file" accept="image/*" aria-label="Fondo wide"></div>
+          <div class="drop sm" data-slot="1" data-label="Fondo SPIN"><span>Fondo SPIN<br><small>posición 2</small></span><img alt="" hidden><input type="file" accept="image/*" aria-label="Fondo spin"></div>
+          <div class="drop sm mask" data-slot="2" data-label="Máscara WIDE"><span>Máscara WIDE<br><small>posición 3 · PNG</small></span><img alt="" hidden><input type="file" accept="image/png" aria-label="Máscara wide"></div>
+          <div class="drop sm mask" data-slot="3" data-label="Máscara SPIN"><span>Máscara SPIN<br><small>posición 4 · PNG</small></span><img alt="" hidden><input type="file" accept="image/png" aria-label="Máscara spin"></div>
+          <div class="drop sm mask" data-slot="19" data-label="Máscara TOP"><span>Máscara TOP<br><small>posición 20 · PNG</small></span><img alt="" hidden><input type="file" accept="image/png" aria-label="Máscara top"></div>
+        </div>
+        </div>
         <div class="col">
           <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
           <div class="two"><label>Desde<input type="datetime-local" id="sIni"></label><label>Hasta<input type="datetime-local" id="sFin"></label></div>
@@ -248,7 +263,7 @@ const demo={
  make(n){const inputs=[[1,'CAM1','Conductor'],[2,'CAM2','Plano general'],[3,'CAM3','Invitado'],[4,'CAM4','Cenital'],[5,'PC','Gráficos'],[6,'CAM6','Grúa'],[3010,'MP1','Media Player 1'],[1000,'BARS','Barras de color'],[0,'BLK','Negro']].map(([id,short,long])=>({id,short,long,me:15}));
   return{model:'Demo',mes:Array.from({length:n},()=>({pg:1,pv:2,style:0,inTr:false,pos:0,ftb:false})),inputs,dsks:[false,false],macros:['Apertura','Entrevista 2 cám.','Pantalla dividida','Créditos','Pausa comercial','Cierre'].map((name,i)=>({i,name})),streaming:false,recording:false}},
  cmd(m){
-  if(m.cmd==='schedule'){app.schedules.push({id:'p'+Date.now(),nombre:m.nombre,inicio:m.inicio,fin:m.fin,thumb:m.thumb,mesas:Object.fromEntries(m.mesas.map(id=>[id,{estado:'pendiente',msg:'modo demo'}]))});return renderSch()}
+  if(m.cmd==='schedule'){app.schedules.push({id:'p'+Date.now(),tipo:m.tipo,nombre:m.nombre,inicio:m.inicio,fin:m.fin,thumb:m.thumb,mesas:Object.fromEntries(m.mesas.map(id=>[id,{estado:'pendiente',msg:'modo demo'}]))});return renderSch()}
   if(m.cmd==='cancelSchedule'){const x=app.schedules.find(x=>x.id===m.id);Object.values(x.mesas).forEach(v=>{v.estado='cancelado';v.msg=''});return renderSch()}
   if(m.cmd==='deleteSchedule'){app.schedules=app.schedules.filter(x=>x.id!==m.id);return renderSch()}
   const s=app.states[m.dev],me=s.mes[m.me||0],v=m.value;
@@ -380,12 +395,17 @@ const localDT=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())
 const fmtDT=v=>{if(!v)return'';const [d,t]=v.split('T'),[y,m,dd]=d.split('-');return new Date(+y,+m-1,+dd).toLocaleDateString('es',{day:'numeric',month:'short',year:'numeric'})+' '+t};
 $('sIni').value=localDT(new Date());
 $('sPerm').onchange=()=>{$('sFin').disabled=$('sPerm').checked};
-let imgEl=null;
+let imgEl=null;const RIMG={};const SLOTS=[0,1,2,3,19],MASK=new Set([2,3,19]);
+const tipo=()=>document.querySelector('input[name=tipo]:checked').value;
 $('sImg').onchange=()=>{const f=$('sImg').files[0];if(!f)return;const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{imgEl=im;$('prev').src=u;$('prev').hidden=false;$('dropTxt').hidden=true;if(!$('sNom').value)$('sNom').value=f.name.replace(/\.[^.]+$/,'').slice(0,60)};im.onerror=()=>log('No se pudo leer esa imagen');im.src=u};
+document.querySelectorAll('#rdrops .drop').forEach(d=>{const inp=d.querySelector('input'),im=d.querySelector('img'),sp=d.querySelector('span'),slot=+d.dataset.slot;
+ inp.onchange=()=>{const f=inp.files[0];if(!f)return;const u=URL.createObjectURL(f),x=new Image();x.onload=()=>{RIMG[slot]=x;im.src=u;im.hidden=false;sp.hidden=true;if(slot===0&&!$('sNom').value)$('sNom').value=f.name.replace(/\.[^.]+$/,'').slice(0,60)};x.onerror=()=>log('No se pudo leer esa imagen');x.src=u}});
+document.querySelectorAll('input[name=tipo]').forEach(r=>r.onchange=()=>{const ru=tipo()==='ruleta';$('drop').hidden=ru;$('rdrops').hidden=!ru;app.sel.clear();renderMesas();
+ $('sNote').textContent=ru?'Ruleta: se cambian las posiciones 1, 2, 3, 4 y 20 del media pool. Las máscaras usan la transparencia del PNG. Al terminar vuelve todo lo original.':'El fondo se cambia en la posición 1 del media pool. Al terminar vuelve el fondo original, que se guarda solo.'});
 
-function drawCover(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=Math.max(w/imgEl.width,h/imgEl.height),iw=imgEl.width*r,ih=imgEl.height*r;x.fillStyle='#000';x.fillRect(0,0,w,h);x.drawImage(imgEl,(w-iw)/2,(h-ih)/2,iw,ih);return c}
-function toYUV(w,h){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD)
- const px=drawCover(w,h).getContext('2d').getImageData(0,0,w,h).data,out=new Uint8Array(w*h*4),dv=new DataView(out.buffer);
+function drawCover(w,h,img=imgEl,opaque=true){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),r=Math.max(w/img.width,h/img.height),iw=img.width*r,ih=img.height*r;if(opaque){x.fillStyle='#000';x.fillRect(0,0,w,h)}x.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);return c}
+function toYUV(w,h,img=imgEl,opaque=true){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD), con transparencia para máscaras
+ const px=drawCover(w,h,img,opaque).getContext('2d').getImageData(0,0,w,h).data,out=new Uint8Array(w*h*4),dv=new DataView(out.buffer);
  const [KR,KB]=h>=720?[0.2126,0.0722]:[0.299,0.114],KG=1-KR-KB,HR=112,YR=219,YO=16<<8,CO=128<<8;
  const KRoKBi=KR/(1-KB)*HR,KGoKBi=KG/(1-KB)*HR,KBoKRi=KB/(1-KR)*HR,KGoKRi=KG/(1-KR)*HR;
  const col=(a,uv,y)=>((Math.round(((a<<2)*219)/255)+(16<<2))<<20)+((Math.round(uv)>>6)<<10)+(Math.round(y)>>6);
@@ -393,7 +413,7 @@ function toYUV(w,h){ // RGBA -> YUV 4:2:2 10 bits del ATEM (BT.709 para HD)
   const r1=px[i],g1=px[i+1],b1=px[i+2],r2=px[i+4],g2=px[i+5],b2=px[i+6];
   const ya=YO+KR*YR*r1+KG*YR*g1+KB*YR*b1,yb=YO+KR*YR*r2+KG*YR*g2+KB*YR*b2;
   const cb=CO+(-KRoKBi*r1-KGoKBi*g1+HR*b1),cr=CO+(HR*r1-KGoKRi*g1-KBoKRi*b1);
-  dv.setUint32(i,col(255,cb,ya)>>>0);dv.setUint32(i+4,col(255,cr,yb)>>>0);
+  dv.setUint32(i,col(opaque?255:px[i+3],cb,ya)>>>0);dv.setUint32(i+4,col(opaque?255:px[i+7],cr,yb)>>>0);
  }
  let b='';for(let i=0;i<out.length;i+=0x8000)b+=String.fromCharCode.apply(null,out.subarray(i,i+0x8000));return btoa(b);
 }
@@ -404,14 +424,15 @@ function renderCat(){
 const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
 function renderMesas(){
  const q=$('mSearch').value.trim().toLowerCase(),all=$('mAll').checked,G={};app.gIds=G;
- const leaf=(id,cl,nom,ip,st,stc,dis,gs)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span><span class="gst">${gs?'Game Show':''}</span></label>`;
+ const leaf=(id,cl,nom,ip,st,stc,dis,gs)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span><span class="gst">${gs||''}</span></label>`;
  const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length,t=(inner.match(/class="chk leaf/g)||[]).length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${t} ATEM</span></summary>${inner}</details>`};
  const own=app.devices.filter(d=>!d.ondemand&&(!q||(d.name+' '+d.ip+' '+(d.devName||'')).toLowerCase().includes(q)));
  let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,'',d.name+(d.devName&&d.devName!==d.name?' · '+d.devName:''),d.ip,d.connected?'Conectado':'Sin conexión',d.connected?'on':'')).join('')):'';
  const items=app.catalog.filter(x=>(all||x.verde)&&(!q||[x.mesa,'cl'+x.cl,x.cliente,x.ip,x.juego].join(' ').toLowerCase().includes(q)));
  const by=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return [...m.entries()].sort((a,b)=>nat(a[0],b[0]))};
- const lf=x=>leaf(x.id,'CL'+x.cl,x.cliente||'—',x.ip,x.verde?'Al aire':'Apagado',x.verde?'on':'',x.gameshow,x.gameshow);
- const ok=xs=>xs.filter(x=>!x.gameshow).map(x=>x.id);
+ const isRu=x=>x.gameshow&&/ROULETTE|ROU\b/i.test(x.juego+' '+x.mesa),can=x=>tipo()==='ruleta'?isRu(x):!x.gameshow;
+ const lf=x=>leaf(x.id,'CL'+x.cl,x.cliente||'—',x.ip,x.verde?'Al aire':'Apagado',x.verde?'on':'',!can(x),isRu(x)?'Ruleta':x.gameshow?'Game Show':'');
+ const ok=xs=>xs.filter(can).map(x=>x.id);
  for(const [p,ps] of by(items,x=>x.piso)){
   let hp='';
   for(const [e,es] of by(ps,x=>x.estudio)){
@@ -440,7 +461,7 @@ function renderSch(){
  const img=(src,txt)=>src?`<img src="${esc(src)}" alt="">`:`<div class="ph">${txt}</div>`;
  const hora=t=>t?new Date(t*1000).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
  $('schList').innerHTML=L.map(x=>{const ms=Object.entries(x.mesas),act=ms.some(([,m])=>['pendiente','aplicado','permanente','aplicando'].includes(m.estado)),live=ms.some(([,m])=>['aplicado','permanente','aplicando','restaurando'].includes(m.estado));
-  return `<div class="sch"><div class="schHd"><div><h3>${esc(x.nombre)}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
+  return `<div class="sch"><div class="schHd"><div><h3>${esc(x.nombre)}${x.tipo==='ruleta'?' <span class="tag2">Ruleta · 5 imágenes</span>':''}</h3><p class="when">${fmtDT(x.inicio)} → ${x.fin?fmtDT(x.fin):'permanente'}</p></div>
   <div class="acts">${act?`<button data-cs="${esc(x.id)}">${live?'Cancelar y restaurar':'Cancelar'}</button>`:''}${live?'':`<button data-ds="${esc(x.id)}">Eliminar</button>`}</div></div>
   ${ms.map(([id,m])=>{const d=app.devices.find(d=>d.id===id),mi=app.minis[id]||d?.mini||{};
    const antes=m.antes?'/mini/'+m.antes:(mi.fondo&&['pendiente','cancelado','omitido'].includes(m.estado)?`/mini/${id}_fondo.bmp?v=${mi.fondo}`:'');
@@ -456,16 +477,18 @@ $('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(
  if(b.dataset.rf){send({cmd:'refreshMinis',dev:b.dataset.rf});b.disabled=true;setTimeout(renderSch,90000)}});
 $('sf').onsubmit=async e=>{e.preventDefault();
  const mesas=[...app.sel],perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
- const err=!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
+ const ru=tipo()==='ruleta',err=ru&&SLOTS.some(k=>!RIMG[k])?'Para ruleta sube las 5 imágenes':!ru&&!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
  if(err){$('sNote').textContent=err;return}
  $('sBtn').disabled=true;$('sNote').textContent='Preparando la imagen…';await new Promise(r=>setTimeout(r,30));
  try{
-  const res=new Set(mesas.map(id=>(app.states[id]?.res||[1920,1080]).join('x'))),imagenes={};
-  for(const r of res){const [w,h]=r.split('x').map(Number);imagenes[r]=toYUV(w,h)}
-  const thumb=drawCover(320,180).toDataURL('image/jpeg',0.8);
-  send({cmd:'schedule',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imagenes,thumb});
+  const res=new Set(mesas.map(id=>(app.states[id]?.res||[1920,1080]).join('x'))),imgs={};
+  const list=ru?SLOTS.map(k=>[k,RIMG[k],!MASK.has(k)]):[[0,imgEl,true]];
+  for(const [k,img,op] of list){imgs[k]={};for(const r of res){const [w,h]=r.split('x').map(Number);imgs[k][r]=toYUV(w,h,img,op)}}
+  const thumb=drawCover(320,180,ru?RIMG[0]:imgEl).toDataURL('image/jpeg',0.8);
+  send({cmd:'schedule',tipo:ru?'ruleta':'bj',nombre:$('sNom').value.trim()||'Fondo',inicio:ini,fin,mesas,imgs,thumb});
   $('sNote').textContent='Listo. Quedó en la lista de cambios programados.';app.sel.clear();renderMesas();
   imgEl=null;$('prev').hidden=true;$('dropTxt').hidden=false;$('sImg').value='';$('sNom').value='';
+  SLOTS.forEach(k=>delete RIMG[k]);document.querySelectorAll('#rdrops .drop').forEach(d=>{d.querySelector('img').hidden=true;d.querySelector('span').hidden=false;d.querySelector('input').value=''});
  }catch(x){$('sNote').textContent='No se pudo preparar: '+x.message}
  $('sBtn').disabled=false;
 };

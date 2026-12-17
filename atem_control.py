@@ -1095,59 +1095,120 @@ def set_mesa(m, estado=None, msg=None):
     save_schedules(); push_schedules()
 
 
+RULETA_SLOTS = [0, 1, 2, 3, 19]   # posiciones 1, 2, 3, 4 y 20: fondo wide, fondo spin, máscara wide, spin, top
+SLOT_NOMBRE = {0: "fondo wide", 1: "fondo spin", 2: "máscara wide", 3: "máscara spin", 19: "máscara top"}
+
+
+def es_ruleta(did):
+    x = cat_entry(did)
+    return bool(x and x.get("gameshow") and re.search(r"ROULETTE|ROU\b", x.get("juego", "") + " " + x.get("mesa", ""), re.I))
+
+
+def sch_imgs(sch):
+    """{posición: {resolución: archivo}}; los cambios viejos solo tienen la posición 1."""
+    if "imgs" in sch:
+        return {int(k): v for k, v in sch["imgs"].items()}
+    return {0: sch["imagenes"]}
+
+
+def m_get(m, key, slot):
+    """Datos por posición; los cambios viejos guardaban solo la posición 1 sin dict."""
+    d = m.get(key + "s")
+    if d is not None:
+        return d.get(str(slot))
+    return m.get(key) if slot == 0 else None
+
+
+def m_set(m, key, slot, val):
+    m.setdefault(key + "s", {})[str(slot)] = val
+
+
 def apply_one(dev, sch, m):
     w, h = dev.st["res"] or (1920, 1080)
-    img = sch["imagenes"].get("%dx%d" % (w, h))
-    if not img:
-        raise RuntimeError("la imagen no está preparada para %dx%d" % (w, h))
-    set_mesa(m, "aplicando", "guardando el fondo actual…")
-    if not m.get("respaldo"):
-        data = dev.download_still(0)
-        path = os.path.join(RESP_DIR, "%s_%s.yuv" % (sch["id"], dev.cfg["id"]))
+    res = "%dx%d" % (w, h)
+    imgs = sch_imgs(sch)
+    for slot, files in imgs.items():
+        if not files.get(res):
+            raise RuntimeError("las imágenes no están preparadas para %s" % res)
+    ruleta = sch.get("tipo") == "ruleta"
+    set_mesa(m, "aplicando", "guardando lo que hay ahora…")
+    # 1) respaldo de cada posición (solo se lee, no cambia nada al aire)
+    for slot in imgs:
+        if m_get(m, "respaldo", slot) is not None:
+            continue
+        info = dev.st["stills"].get(slot, {})
+        if ruleta and not info.get("used"):
+            m_set(m, "respaldo", slot, "")          # estaba vacía: al final se deja vacía
+            continue
+        data = dev.download_still(slot)
+        path = os.path.join(RESP_DIR, "%s_%s_%d.yuv" % (sch["id"], dev.cfg["id"], slot))
         with open(path, "wb") as f:
             f.write(data)
-        m["respaldo"] = path
-        m["respaldoNombre"] = dev.st["stills"].get(0, {}).get("name", "") or "Fondo original"
-        try:
-            w0, h0 = dev.st["res"] or (1920, 1080)
-            m["antes"] = yuv_thumb(data, w0, h0, "%s_%s_antes.bmp" % (sch["id"], dev.cfg["id"]))
-        except Exception as e:
-            log("miniatura: %s" % e)
-    with open(os.path.join(FONDOS_DIR, img), "rb") as f:
-        yuv = f.read()
-    if not m.get("subido"):     # la posición 1 se carga UNA sola vez (evita saltos al aire)
-        set_mesa(m, None, "subiendo imagen…")
-        dev.upload_still(0, yuv, sch["nombre"][:60])
-        m["subido"] = True
+        m_set(m, "respaldo", slot, path)
+        m_set(m, "respaldoNombre", slot, info.get("name", "") or "Original")
+        if slot == 0:
+            try:
+                m["antes"] = yuv_thumb(data, w, h, "%s_%s_antes.bmp" % (sch["id"], dev.cfg["id"]))
+            except Exception as e:
+                log("miniatura: %s" % e)
         save_schedules()
-        dev.set_media_player_still(0, 0)
-    pg = dev.me(0)["pg"]
-    if "pgAntes" not in m:
-        m["pgAntes"] = pg
-    if pg and pg != 3010:   # el fondo venía de otra fuente (HyperDeck): poner el still al aire
-        dev.command("CPgI", struct.pack(">BxH", 0, 3010))
+    # 2) subir cada imagen UNA sola vez (evita saltos al aire)
+    first = None
+    for slot, files in imgs.items():
+        with open(os.path.join(FONDOS_DIR, files[res]), "rb") as f:
+            yuv = f.read()
+        if slot == 0:
+            first = yuv
+        if m_get(m, "subido", slot):
+            continue
+        set_mesa(m, None, "subiendo %s…" % SLOT_NOMBRE.get(slot, "imagen") if ruleta else "subiendo imagen…")
+        nm = sch["nombre"][:50] + ((" " + SLOT_NOMBRE[slot]) if ruleta else "")
+        dev.upload_still(slot, yuv, nm[:60])
+        m_set(m, "subido", slot, True)
+        save_schedules()
+        if not ruleta and slot == 0:
+            dev.set_media_player_still(0, 0)
+    if not ruleta:   # Blackjack: si el fondo venía de otra fuente (HyperDeck), poner el still al aire
+        pg = dev.me(0)["pg"]
+        if "pgAntes" not in m:
+            m["pgAntes"] = pg
+        if pg and pg != 3010:
+            dev.command("CPgI", struct.pack(">BxH", 0, 3010))
     m["intentos"] = 0
     set_mesa(m, "aplicado" if sch.get("fin") else "permanente")
-    log("%s: fondo «%s» aplicado" % (dev.cfg["name"], sch["nombre"]))
-    refresh_minis(dev, yuv)
+    log("%s: «%s» aplicado" % (dev.cfg["name"], sch["nombre"]))
+    refresh_minis(dev, first)
 
 
 def restore_one(dev, sch, m, final="terminado"):
-    set_mesa(m, "restaurando", "devolviendo el fondo original…")
-    with open(m["respaldo"], "rb") as f:
-        yuv = f.read()
-    if not m.get("restaurado"):  # también una sola vez
-        dev.upload_still(0, yuv, m.get("respaldoNombre") or "Fondo original")
-        m["restaurado"] = True
+    ruleta = sch.get("tipo") == "ruleta"
+    set_mesa(m, "restaurando", "devolviendo lo original…")
+    first = None
+    for slot in sch_imgs(sch):
+        path = m_get(m, "respaldo", slot)
+        if path is None or not m_get(m, "subido", slot):
+            continue                     # nunca se cambió esa posición
+        if m_get(m, "restaurado", slot):
+            continue                     # también una sola vez
+        if path == "":
+            dev.clear_slot(slot)         # estaba vacía
+        else:
+            with open(path, "rb") as f:
+                yuv = f.read()
+            if slot == 0:
+                first = yuv
+            dev.upload_still(slot, yuv, m_get(m, "respaldoNombre", slot) or "Original")
+            if not ruleta and slot == 0:
+                dev.set_media_player_still(0, 0)
+        m_set(m, "restaurado", slot, True)
         save_schedules()
-        dev.set_media_player_still(0, 0)
-    if m.get("pgAntes") and m["pgAntes"] != 3010 and dev.me(0)["pg"] == 3010:
+    if not ruleta and m.get("pgAntes") and m["pgAntes"] != 3010 and dev.me(0)["pg"] == 3010:
         dev.command("CPgI", struct.pack(">BxH", 0, int(m["pgAntes"])))   # volver al HyperDeck
     m["intentos"] = 0
     m.pop("cancelar", None)
     set_mesa(m, final)
-    log("%s: fondo original restaurado" % dev.cfg["name"])
-    refresh_minis(dev, yuv)
+    log("%s: original restaurado" % dev.cfg["name"])
+    refresh_minis(dev, first)
 
 
 def refresh_minis(dev, fondo_yuv=None, fondo=True):
@@ -1271,19 +1332,27 @@ def sched_cmd(m):
     c = m["cmd"]
     if c == "schedule":
         sid = "p%d" % int(time.time() * 1000)
+        tipo = "ruleta" if m.get("tipo") == "ruleta" else "bj"
+        raw = m.get("imgs") or {"0": m.get("imagenes") or {}}
         imgs = {}
-        for res, b64 in (m.get("imagenes") or {}).items():
-            fn = "%s_%s.yuv" % (sid, res)
-            with open(os.path.join(FONDOS_DIR, fn), "wb") as f:
-                f.write(base64.b64decode(b64))
-            imgs[res] = fn
-        ok = [d for d in m.get("mesas", []) if d in devices or (cat_entry(d) and not cat_entry(d)["gameshow"])]
+        for slot, byres in raw.items():
+            for res, b64 in (byres or {}).items():
+                fn = "%s_%s_%s.yuv" % (sid, slot, res)
+                with open(os.path.join(FONDOS_DIR, fn), "wb") as f:
+                    f.write(base64.b64decode(b64))
+                imgs.setdefault(str(int(slot)), {})[res] = fn
+        if tipo == "ruleta":
+            ok = [d for d in m.get("mesas", []) if es_ruleta(d) or d in devices and not devices[d].cfg.get("ondemand")]
+            if sorted(int(k) for k in imgs) != RULETA_SLOTS:
+                return log("Para ruleta faltan imágenes: se necesitan las 5")
+        else:
+            ok = [d for d in m.get("mesas", []) if d in devices or (cat_entry(d) and not cat_entry(d)["gameshow"])]
         mesas = {d: {"estado": "pendiente", "msg": "",
                      "nombre": devices[d].cfg["name"] if d in devices else cat_label(cat_entry(d))} for d in ok}
         if not mesas or not imgs or not m.get("inicio"):
             return log("Faltan datos: mesas, imagen o fecha de inicio")
-        sch = {"id": sid, "nombre": str(m.get("nombre") or "Fondo")[:60], "inicio": m["inicio"],
-               "fin": m.get("fin") or None, "thumb": m.get("thumb", ""), "imagenes": imgs, "mesas": mesas,
+        sch = {"id": sid, "tipo": tipo, "nombre": str(m.get("nombre") or "Fondo")[:60], "inicio": m["inicio"],
+               "fin": m.get("fin") or None, "thumb": m.get("thumb", ""), "imgs": imgs, "mesas": mesas,
                "creado": time.strftime("%Y-%m-%dT%H:%M")}
         with sched_lock:
             schedules.append(sch)
@@ -1314,12 +1383,13 @@ def sched_cmd(m):
             if ms.get("antes"):
                 try: os.remove(os.path.join(MINI_DIR, ms["antes"]))
                 except OSError: pass
-        for fn in sch["imagenes"].values():
+        for fn in [f for v in sch_imgs(sch).values() for f in v.values()]:
             try: os.remove(os.path.join(FONDOS_DIR, fn))
             except OSError: pass
         for ms in sch["mesas"].values():
-            try: os.remove(ms.get("respaldo") or "")
-            except OSError: pass
+            for path in list((ms.get("respaldos") or {}).values()) + [ms.get("respaldo") or ""]:
+                try: os.remove(path)
+                except OSError: pass
         save_schedules(); push_schedules()
 
 
