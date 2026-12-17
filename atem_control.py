@@ -565,14 +565,18 @@ class Atem:
 
     def capture_program(self):
         """Foto de lo que sale al aire. El ATEM la captura en el primer hueco libre;
-        se baja, se borra ese hueco y se guarda siempre en la posición 12."""
-        import re as _re
-        with self.lock:
-            leftovers = [i for i, v in self.st["stills"].items()
-                         if i >= 2 and i != self.CAPTURE_SLOT and v.get("used")
-                         and _re.match(r"^Capture \d+$", v.get("name", ""))]
-        for i in leftovers:       # capturas viejas que hayan quedado sueltas
-            self.clear_slot(i)
+        se baja, se borra ese hueco (solo ese) y se guarda siempre en la posición 12."""
+        # solo borramos capturas que hicimos nosotros y que no se pudieron borrar antes
+        pend = self.cfg.get("capturasPendientes") or []
+        if pend:
+            keep = []
+            for x in pend:
+                with self.lock:
+                    v = self.st["stills"].get(x["i"], {})
+                if v.get("used") and v.get("name") == x["name"] and not self.clear_slot(x["i"]):
+                    keep.append(x)
+            self.cfg["capturasPendientes"] = keep
+            save_config()
         with self.lock:
             free = sorted(i for i, v in self.st["stills"].items() if not v.get("used"))
             before = {i: dict(v) for i, v in self.st["stills"].items()}
@@ -594,8 +598,11 @@ class Atem:
             time.sleep(0.3)
             yuv = self.download_still(slot)
         finally:
-            if slot != self.CAPTURE_SLOT:
-                self.clear_slot(slot)
+            if slot != self.CAPTURE_SLOT and not self.clear_slot(slot):
+                with self.lock:
+                    nm = self.st["stills"].get(slot, {}).get("name", "")
+                self.cfg.setdefault("capturasPendientes", []).append({"i": slot, "name": nm})
+                save_config()
         if slot != self.CAPTURE_SLOT:
             self.upload_still(self.CAPTURE_SLOT, yuv, "Mesa ahora")
         return yuv
