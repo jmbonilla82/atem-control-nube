@@ -548,8 +548,6 @@ class Atem:
         name_str = name
         return self._transfer(run)
 
-    CAPTURE_SLOT = 11   # posición 12 del media pool: siempre la misma para la foto de la mesa
-
     def clear_slot(self, i):
         """Borra una posición del media pool y confirma que quedó vacía."""
         for _ in range(3):
@@ -565,7 +563,7 @@ class Atem:
 
     def capture_program(self):
         """Foto de lo que sale al aire. El ATEM la captura en el primer hueco libre;
-        se baja, se borra ese hueco (solo ese) y se guarda siempre en la posición 12."""
+        se baja y se borra ese hueco (solo ese). No se guarda en el ATEM."""
         # solo borramos capturas que hicimos nosotros y que no se pudieron borrar antes
         pend = self.cfg.get("capturasPendientes") or []
         if pend:
@@ -598,7 +596,7 @@ class Atem:
             time.sleep(0.3)
             yuv = self.download_still(slot)
         finally:
-            if slot != self.CAPTURE_SLOT and not self.clear_slot(slot):
+            if not self.clear_slot(slot):
                 with self.lock:
                     nm = self.st["stills"].get(slot, {}).get("name", "")
                 self.cfg.setdefault("capturasPendientes", []).append({"i": slot, "name": nm})
@@ -879,9 +877,12 @@ def apply_one(dev, sch, m):
             log("miniatura: %s" % e)
     with open(os.path.join(FONDOS_DIR, img), "rb") as f:
         yuv = f.read()
-    set_mesa(m, None, "subiendo imagen…")
-    dev.upload_still(0, yuv, sch["nombre"][:60])
-    dev.set_media_player_still(0, 0)
+    if not m.get("subido"):     # la posición 1 se carga UNA sola vez (evita saltos al aire)
+        set_mesa(m, None, "subiendo imagen…")
+        dev.upload_still(0, yuv, sch["nombre"][:60])
+        m["subido"] = True
+        save_schedules()
+        dev.set_media_player_still(0, 0)
     if dev.cfg.get("fondo") == "hyperdeck":
         dev.command("CPgI", struct.pack(">BxH", 0, 3010))
     m["intentos"] = 0
@@ -894,8 +895,11 @@ def restore_one(dev, sch, m, final="terminado"):
     set_mesa(m, "restaurando", "devolviendo el fondo original…")
     with open(m["respaldo"], "rb") as f:
         yuv = f.read()
-    dev.upload_still(0, yuv, m.get("respaldoNombre") or "Fondo original")
-    dev.set_media_player_still(0, 0)
+    if not m.get("restaurado"):  # también una sola vez
+        dev.upload_still(0, yuv, m.get("respaldoNombre") or "Fondo original")
+        m["restaurado"] = True
+        save_schedules()
+        dev.set_media_player_still(0, 0)
     if dev.cfg.get("fondo") == "hyperdeck":
         dev.command("CPgI", struct.pack(">BxH", 0, int(dev.cfg.get("hdInput", 3))))
     m["intentos"] = 0
@@ -907,7 +911,7 @@ def restore_one(dev, sch, m, final="terminado"):
 
 def refresh_minis(dev, fondo_yuv=None, fondo=True):
     """Actualiza las fotos de la mesa: primero lo que sale al aire (se muestra apenas está),
-    luego se guarda en la posición 12 y, si se pide, la miniatura del fondo de la posición 1."""
+    luego, si se pide, la miniatura del fondo de la posición 1 (solo se lee, no se cambia)."""
     w, h = dev.st["res"] or (1920, 1080)
     msg = ""
     dev.mini_busy = "tomando foto…"
@@ -922,11 +926,6 @@ def refresh_minis(dev, fondo_yuv=None, fondo=True):
         yuv = dev.capture_program()
         yuv_thumb(yuv, w, h, dev.mini_name("vista"))
         log("%s: foto de la mesa lista (%.0f s)" % (dev.cfg["name"], time.time() - t0))
-        dev.mini_busy = "guardando en la posición 12…"
-        hub.devices_changed()
-        t0 = time.time()
-        dev.upload_still(dev.CAPTURE_SLOT, yuv, "Mesa ahora")
-        log("%s: guardada en la posición 12 (%.0f s)" % (dev.cfg["name"], time.time() - t0))
     except Exception as e:
         msg = str(e)
     if fondo and not fondo_yuv:
