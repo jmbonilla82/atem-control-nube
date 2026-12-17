@@ -806,7 +806,10 @@ def handle_cmd(m):
         d = devices.get(m.get("dev"))
         if d:
             if not start_refresh(d, fondo=False):
-                return log("%s está ocupada o sin conexión, intenta en un momento" % d.cfg["name"])
+                why = "sin conexión" if not d.connected else "ocupada (%s), intenta en un momento" % busy.get(d.cfg["id"], "")
+                d.mini_msg = "No se tomó la foto: " + why
+                hub.devices_changed()
+                return log("%s: %s" % (d.cfg["name"], d.mini_msg))
             log("%s: tomando foto de la mesa…" % d.cfg["name"])
     elif c == "removeDevice":
         d = devices.pop(m.get("dev"), None)
@@ -827,7 +830,7 @@ def handle_cmd(m):
 # ======================================================================
 schedules = []
 sched_lock = threading.RLock()
-busy = set()
+busy = {}   # mesa -> qué está haciendo
 ACTIVE = ("aplicado", "permanente")
 
 
@@ -944,13 +947,13 @@ def refresh_minis(dev, fondo_yuv=None, fondo=True):
 def start_refresh(dev, fondo=True):
     if dev.cfg["id"] in busy or not dev.connected:
         return False
-    busy.add(dev.cfg["id"])
+    busy[dev.cfg["id"]] = "tomando fotos"
 
     def run():
         try:
             refresh_minis(dev, fondo=fondo)
         finally:
-            busy.discard(dev.cfg["id"])
+            busy.pop(dev.cfg["id"], None)
     threading.Thread(target=run, daemon=True).start()
     return True
 
@@ -966,13 +969,13 @@ def run_job(fn, dev, sch, m, back_to, *a):
             set_mesa(m, back_to, "reintentando: %s" % e)
         log("%s: %s" % (dev.cfg["name"], e))
     finally:
-        busy.discard(dev.cfg["id"])
+        busy.pop(dev.cfg["id"], None)
 
 
 def start_job(fn, dev, sch, m, back_to, *a):
     if dev.cfg["id"] in busy:
         return
-    busy.add(dev.cfg["id"])
+    busy[dev.cfg["id"]] = "restaurando el fondo" if fn is restore_one else "cambiando el fondo"
     threading.Thread(target=run_job, args=(fn, dev, sch, m, back_to) + a, daemon=True).start()
 
 

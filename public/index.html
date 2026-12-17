@@ -402,7 +402,7 @@ function renderSch(){
 $('schList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.cs){send({cmd:'cancelSchedule',id:b.dataset.cs});b.disabled=true}
  if(b.dataset.ds){send({cmd:'deleteSchedule',id:b.dataset.ds})}
- if(b.dataset.rf){send({cmd:'refreshMinis',dev:b.dataset.rf});b.disabled=true}});
+ if(b.dataset.rf){send({cmd:'refreshMinis',dev:b.dataset.rf});b.disabled=true;setTimeout(renderSch,90000)}});
 $('sf').onsubmit=async e=>{e.preventDefault();
  const mesas=[...document.querySelectorAll('#mesas input:checked')].map(i=>i.value),perm=$('sPerm').checked,ini=$('sIni').value,fin=perm?null:$('sFin').value;
  const err=!imgEl?'Elige una imagen':!mesas.length?'Elige al menos una mesa':!ini?'Pon la fecha de inicio':!perm&&!fin?'Pon la fecha final o marca Permanente':fin&&fin<=ini?'La fecha final debe ser después del inicio':'';
