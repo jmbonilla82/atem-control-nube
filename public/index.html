@@ -79,7 +79,8 @@ nav.tabs{display:flex;gap:4px;padding:0 max(3vw,16px);background:#0e1012;border-
 nav.tabs a{color:var(--dim);text-decoration:none;font:600 17px "Barlow Semi Condensed",sans-serif;padding:12px 16px;border-bottom:3px solid transparent;flex:none}
 nav.tabs a.on{color:var(--ink);border-color:var(--amber)}
 body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{display:none}
-.fnd{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;align-items:start}
+.fnd{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.hz{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}.col{display:grid;gap:12px}
 .form{display:grid;gap:12px}.form label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
 .form input[type=datetime-local],.form input[type=number]{font:16px Inter,sans-serif;background:var(--well);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
 .drop{display:grid;place-items:center;aspect-ratio:16/9;border:2px dashed var(--line);border-radius:10px;background:var(--well);color:var(--dim);cursor:pointer;overflow:hidden;position:relative;text-align:center;padding:8px}
@@ -102,7 +103,8 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .chip.aplicando,.chip.restaurando{background:var(--amber);color:#1b1200}
 .acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{min-height:40px;font-size:15px}
 .devs select,.devs input{min-height:36px;padding:4px 8px;font-size:14px}
-@media(max-width:820px){.fnd{grid-template-columns:minmax(0,1fr)}.sch{grid-template-columns:100px minmax(0,1fr)}}
+@media(max-width:980px){.hz{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hz .drop{grid-column:1/-1}}
+@media(max-width:820px){.hz{grid-template-columns:minmax(0,1fr)}.sch{grid-template-columns:100px minmax(0,1fr)}}
 @media(max-width:980px){.desk{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){.mons{grid-template-columns:minmax(0,1fr)}.bus{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:minmax(0,1fr)}}
 </style>
@@ -127,13 +129,19 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
   <section class="fnd">
     <form class="card form" id="sf">
       <h2 style="margin:0;color:var(--ink);font-size:22px">Nuevo cambio de fondo</h2>
-      <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
-      <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
-      <div><span class="lbl" style="font-size:14px">Mesas</span><div id="mesas"></div></div>
-      <label>Desde<input type="datetime-local" id="sIni"></label>
-      <label>Hasta<input type="datetime-local" id="sFin"></label>
-      <label class="chk"><input type="checkbox" id="sPerm"> Permanente (sin fecha final)</label>
-      <button class="primary" id="sBtn">Programar cambio</button>
+      <div class="hz">
+        <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
+        <div class="col">
+          <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
+          <div><span class="lbl" style="font-size:14px">Mesas</span><div id="mesas"></div></div>
+        </div>
+        <div class="col">
+          <label>Desde<input type="datetime-local" id="sIni"></label>
+          <label>Hasta<input type="datetime-local" id="sFin"></label>
+          <label class="chk"><input type="checkbox" id="sPerm"> Permanente (sin fecha final)</label>
+          <button class="primary" id="sBtn">Programar cambio</button>
+        </div>
+      </div>
       <p class="note" id="sNote">El fondo se cambia en la posición 1 del media pool. Al terminar vuelve el fondo original, que se guarda solo.</p>
     </form>
     <div class="card"><h2>Cambios programados</h2><div id="schList"></div></div>
