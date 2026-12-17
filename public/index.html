@@ -96,12 +96,12 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 #mesas details{margin-left:4px}#mesas details details{margin-left:16px}#mesas summary{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px;list-style:none}
 #mesas summary::-webkit-details-marker{display:none}#mesas summary::before{content:'▸';color:var(--dim);width:10px}#mesas details[open]>summary::before{content:'▾'}
 #mesas .cnt{color:var(--dim);font-size:12px;margin-left:auto;padding-right:6px}
-#mesas .leaf{display:grid!important;grid-template-columns:20px 48px minmax(0,240px) 130px 90px;justify-content:start;gap:12px;align-items:center;margin-left:34px;min-height:30px;font-size:14px!important;white-space:nowrap;border-radius:6px;padding:0 6px}
+#mesas .leaf{display:grid!important;grid-template-columns:20px 48px minmax(0,240px) 130px 90px 90px;justify-content:start;gap:12px;align-items:center;margin-left:34px;min-height:30px;font-size:14px!important;white-space:nowrap;border-radius:6px;padding:0 6px}
 #mesas .leaf:hover{background:#1c2026}#mesas .leaf>span{overflow:hidden;text-overflow:ellipsis}
 #mesas .cl{font-weight:600}#mesas .ip{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
 #mesas .st{font-size:12px;color:var(--dim)}#mesas .st.on{color:#7ee08a}#mesas .st.on::before{content:'● '}
 #mesas summary{white-space:nowrap}#mesas summary .tg{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 5px}
-#mesas .leaf.gs{opacity:.5}.tag2.on{color:#7ee08a;border-color:#2f6b37}
+#mesas .leaf.gs input{opacity:.35}#mesas .gst{font-size:11px;color:var(--dim)}.tag2.on{color:#7ee08a;border-color:#2f6b37}
 .catbox{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--well)}.catbox p{margin:0}
 .filebtn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 14px;cursor:pointer;color:var(--ink)!important;background:#23272d}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -404,13 +404,13 @@ function renderCat(){
 const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
 function renderMesas(){
  const q=$('mSearch').value.trim().toLowerCase(),all=$('mAll').checked,G={};app.gIds=G;
- const leaf=(id,cl,nom,ip,st,stc,dis)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span></label>`;
+ const leaf=(id,cl,nom,ip,st,stc,dis,gs)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span><span class="gst">${gs?'Game Show':''}</span></label>`;
  const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length,t=(inner.match(/class="chk leaf/g)||[]).length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${t} ATEM</span></summary>${inner}</details>`};
  const own=app.devices.filter(d=>!d.ondemand&&(!q||(d.name+' '+d.ip+' '+(d.devName||'')).toLowerCase().includes(q)));
  let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,'',d.name+(d.devName&&d.devName!==d.name?' · '+d.devName:''),d.ip,d.connected?'Conectado':'Sin conexión',d.connected?'on':'')).join('')):'';
  const items=app.catalog.filter(x=>(all||x.verde)&&(!q||[x.mesa,'cl'+x.cl,x.cliente,x.ip,x.juego].join(' ').toLowerCase().includes(q)));
  const by=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return [...m.entries()].sort((a,b)=>nat(a[0],b[0]))};
- const lf=x=>leaf(x.id,'CL'+x.cl,x.cliente||'—',x.ip,x.gameshow?'Game Show':x.verde?'Al aire':'Apagado',x.verde&&!x.gameshow?'on':'',x.gameshow);
+ const lf=x=>leaf(x.id,'CL'+x.cl,x.cliente||'—',x.ip,x.verde?'Al aire':'Apagado',x.verde?'on':'',x.gameshow,x.gameshow);
  const ok=xs=>xs.filter(x=>!x.gameshow).map(x=>x.id);
  for(const [p,ps] of by(items,x=>x.piso)){
   let hp='';
