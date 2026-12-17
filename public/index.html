@@ -80,7 +80,7 @@ nav.tabs a{color:var(--dim);text-decoration:none;font:600 17px "Barlow Semi Cond
 nav.tabs a.on{color:var(--ink);border-color:var(--amber)}
 body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{display:none}
 .fnd{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
-.hz{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}.col{display:grid;gap:12px}
+.hz{display:grid;grid-template-columns:minmax(0,440px) minmax(0,1fr);gap:16px;align-items:start}.mbox{display:grid;gap:4px}.col{display:grid;gap:12px}
 .form{display:grid;gap:12px}.form label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
 .form input[type=datetime-local],.form input[type=number]{font:16px Inter,sans-serif;background:var(--well);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:44px}
 .drop{display:grid;place-items:center;aspect-ratio:16/9;border:2px dashed var(--line);border-radius:10px;background:var(--well);color:var(--dim);cursor:pointer;overflow:hidden;position:relative;text-align:center;padding:8px}
@@ -95,8 +95,13 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .chk.sm{font-size:13px!important;min-height:0;white-space:nowrap}
 #mesas details{margin-left:4px}#mesas details details{margin-left:16px}#mesas summary{cursor:pointer;display:flex;align-items:center;gap:8px;min-height:32px;font-size:14px;list-style:none}
 #mesas summary::-webkit-details-marker{display:none}#mesas summary::before{content:'▸';color:var(--dim);width:10px}#mesas details[open]>summary::before{content:'▾'}
-#mesas .cnt{color:var(--dim);font-size:12px}#mesas .leaf{margin-left:34px;min-height:30px;font-size:14px!important}#mesas .ip{color:var(--dim);font-size:12px}
-#mesas .leaf.gs{opacity:.55}.tag2.on{color:#7ee08a;border-color:#2f6b37}
+#mesas .cnt{color:var(--dim);font-size:12px;margin-left:auto;padding-right:6px}
+#mesas .leaf{display:grid!important;grid-template-columns:20px 48px minmax(0,240px) 130px 90px;justify-content:start;gap:12px;align-items:center;margin-left:34px;min-height:30px;font-size:14px!important;white-space:nowrap;border-radius:6px;padding:0 6px}
+#mesas .leaf:hover{background:#1c2026}#mesas .leaf>span{overflow:hidden;text-overflow:ellipsis}
+#mesas .cl{font-weight:600}#mesas .ip{color:var(--dim);font-size:13px;font-variant-numeric:tabular-nums}
+#mesas .st{font-size:12px;color:var(--dim)}#mesas .st.on{color:#7ee08a}#mesas .st.on::before{content:'● '}
+#mesas summary{white-space:nowrap}#mesas summary .tg{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+#mesas .leaf.gs{opacity:.5}.tag2.on{color:#7ee08a;border-color:#2f6b37}
 .catbox{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--well)}.catbox p{margin:0}
 .filebtn{position:relative;display:inline-flex!important;align-items:center;justify-content:center;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 14px;cursor:pointer;color:var(--ink)!important;background:#23272d}
 .filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -120,10 +125,9 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
 .chip.aplicando,.chip.restaurando{background:var(--amber);color:#1b1200}
 .acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{min-height:40px;font-size:15px}
 .devs select,.devs input{min-height:36px;padding:4px 8px;font-size:14px}
-@media(max-width:980px){.hz{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hz .drop{grid-column:1/-1}}
 @media(max-width:820px){.hz{grid-template-columns:minmax(0,1fr)}.mrow{grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}.mrow>figure:nth-of-type(3),.mi{grid-column:1/-1}}
 @media(max-width:980px){.desk{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:repeat(2,minmax(0,1fr))}.lower{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){.mons{grid-template-columns:minmax(0,1fr)}.bus{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){#mesas .leaf{grid-template-columns:20px 44px minmax(0,1fr) 64px;margin-left:8px}#mesas .leaf .ip{display:none}.mons{grid-template-columns:minmax(0,1fr)}.bus{grid-template-columns:minmax(0,1fr)}.tr{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -150,16 +154,15 @@ body[data-view=fondos] .ctl{display:none}body:not([data-view=fondos]) .fnd{displ
         <div class="drop" id="drop"><span id="dropTxt">Toca para elegir la imagen<br><small>Se ajusta sola a 16:9</small></span><img id="prev" alt="" hidden><input type="file" id="sImg" accept="image/*" aria-label="Imagen de fondo"></div>
         <div class="col">
           <label>Nombre<input type="text" id="sNom" placeholder="Navidad 2026" maxlength="60"></label>
-          <div><div class="mhd"><span class="lbl" style="font-size:14px">Mesas</span><span id="mCount"></span></div>
-          <div class="mtools"><input type="search" id="mSearch" placeholder="Buscar: 7.3.1, CL2, Luckyones, IP…" aria-label="Buscar mesa"><label class="chk sm"><input type="checkbox" id="mAll"> Ver todos</label></div>
-          <div id="mesas"></div></div>
-        </div>
-        <div class="col">
-          <label>Desde<input type="datetime-local" id="sIni"></label>
-          <label>Hasta<input type="datetime-local" id="sFin"></label>
+          <div class="two"><label>Desde<input type="datetime-local" id="sIni"></label><label>Hasta<input type="datetime-local" id="sFin"></label></div>
           <label class="chk"><input type="checkbox" id="sPerm"> Permanente (sin fecha final)</label>
           <button class="primary" id="sBtn">Programar cambio</button>
         </div>
+      </div>
+      <div class="mbox">
+        <div class="mhd"><span class="lbl" style="font-size:14px">Mesas</span><span id="mCount"></span></div>
+        <div class="mtools"><input type="search" id="mSearch" placeholder="Buscar: 7.3.1, CL2, Luckyones, IP…" aria-label="Buscar mesa"><label class="chk sm"><input type="checkbox" id="mAll"> Ver también los apagados</label></div>
+        <div id="mesas"></div>
       </div>
       <p class="note" id="sNote">El fondo se cambia en la posición 1 del media pool. Al terminar vuelve el fondo original, que se guarda solo.</p>
     </form>
@@ -401,13 +404,13 @@ function renderCat(){
 const nat=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
 function renderMesas(){
  const q=$('mSearch').value.trim().toLowerCase(),all=$('mAll').checked,G={};app.gIds=G;
- const leaf=(id,txt,extra,dis)=>`<label class="chk leaf${dis?' gs':''}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}> ${txt}${extra}</label>`;
- const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${n}</span></summary>${inner}</details>`};
+ const leaf=(id,cl,nom,ip,st,stc,dis)=>`<label class="chk leaf${dis?' gs':''}" title="${esc(nom)} · ${esc(ip)}"><input type="checkbox" data-id="${esc(id)}" ${app.sel.has(id)?'checked':''} ${dis?'disabled':''}><span class="cl">${cl}</span><span>${esc(nom)}</span><span class="ip">${esc(ip)}</span><span class="st ${stc}">${st}</span></label>`;
+ const grp=(k,label,ids,inner)=>{G[k]=ids;const n=ids.length,t=(inner.match(/class="chk leaf/g)||[]).length;return `<details data-k="${esc(k)}" ${q||app.open.has(k)?'open':''}><summary><input type="checkbox" data-g="${esc(k)}" ${n?'':'disabled'}> ${label} <span class="cnt">${t} ATEM</span></summary>${inner}</details>`};
  const own=app.devices.filter(d=>!d.ondemand&&(!q||(d.name+' '+d.ip+' '+(d.devName||'')).toLowerCase().includes(q)));
- let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,`${esc(d.name)}${dn(d)}`,` <span class="ip">${esc(d.ip)}</span>${d.connected?'':' <span class="tag2">sin conexión</span>'}`)).join('')):'';
+ let h=own.length?grp('prueba','Equipos de prueba',own.map(d=>d.id),own.map(d=>leaf(d.id,'',d.name+(d.devName&&d.devName!==d.name?' · '+d.devName:''),d.ip,d.connected?'Conectado':'Sin conexión',d.connected?'on':'')).join('')):'';
  const items=app.catalog.filter(x=>(all||x.verde)&&(!q||[x.mesa,'cl'+x.cl,x.cliente,x.ip,x.juego].join(' ').toLowerCase().includes(q)));
  const by=(arr,f)=>{const m=new Map();arr.forEach(x=>{const k=f(x);if(!m.has(k))m.set(k,[]);m.get(k).push(x)});return [...m.entries()].sort((a,b)=>nat(a[0],b[0]))};
- const lf=x=>leaf(x.id,`CL${x.cl}${x.cliente?' · '+esc(x.cliente):''}`,` <span class="ip">${esc(x.ip)}</span>${x.verde?' <span class="tag2 on">Al aire</span>':''}${x.gameshow?' <span class="tag2">Game Show</span>':''}`,x.gameshow);
+ const lf=x=>leaf(x.id,'CL'+x.cl,x.cliente||'—',x.ip,x.gameshow?'Game Show':x.verde?'Al aire':'Apagado',x.verde&&!x.gameshow?'on':'',x.gameshow);
  const ok=xs=>xs.filter(x=>!x.gameshow).map(x=>x.id);
  for(const [p,ps] of by(items,x=>x.piso)){
   let hp='';
@@ -416,7 +419,7 @@ function renderMesas(){
    let he='';
    if(es.every(x=>x.mesa===x.estudio))he=es.sort((a,b)=>a.cl-b.cl).map(lf).join('');
    else for(const [me,ms] of by(es,x=>x.mesa))he+=grp('m'+me,`Mesa ${esc(me)}`,ok(ms),ms.sort((a,b)=>a.cl-b.cl).map(lf).join(''));
-   hp+=grp('e'+e,`Estudio ${esc(e)} · ${esc(juego)}${gs?' <span class="tag2">Game Show</span>':''}`,ok(es),he);
+   hp+=grp('e'+e,`Estudio ${esc(e)} · ${esc(juego)}${gs?' <span class="tg">Game Show</span>':''}`,ok(es),he);
   }
   h+=grp('p'+p,`Piso ${esc(p)}`,ok(ps),hp);
  }
