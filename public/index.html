@@ -266,7 +266,7 @@ function startLive(pin){
   const m=JSON.parse(e.data);
   if(m.type==='auth'){if(!m.ok){es.close();$('pinBox').style.display='flex';status('off','Se necesita PIN')}else{$('pinBox').style.display='none';try{if(pin)sessionStorage.setItem('atem.pin',pin)}catch{}}}
   if(m.type==='hello'){if(app.version&&app.version!==m.version)return location.reload();app.version=m.version;$('upd').hidden=!m.updatable;$('foot').textContent=`Conectado al puente local · versión ${m.version}. Los monitores muestran solo el nombre de la fuente: el ATEM no envía video por la red.`}
-  if(m.type==='devices'){app.devices=m.list;pickDev();render();renderMesas()}
+  if(m.type==='devices'){app.devices=m.list;pickDev();render();renderMesas();renderSch()}
   if(m.type==='schedules'){app.schedules=m.list;renderSch()}
   if(m.type==='state'){app.states[m.id]=m.state;if(m.id===app.dev)render()}
   if(m.type==='log')log(m.text);
