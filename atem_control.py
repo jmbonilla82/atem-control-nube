@@ -548,8 +548,31 @@ class Atem:
         name_str = name
         return self._transfer(run)
 
+    CAPTURE_SLOT = 11   # posición 12 del media pool: siempre la misma para la foto de la mesa
+
+    def clear_slot(self, i):
+        """Borra una posición del media pool y confirma que quedó vacía."""
+        for _ in range(3):
+            self.command("CSTL", bytes([i, 0, 0, 0]))
+            end = time.time() + 2
+            while time.time() < end:
+                time.sleep(0.2)
+                with self.lock:
+                    if not self.st["stills"].get(i, {}).get("used"):
+                        return True
+        log("%s: no se pudo borrar la posición %d del media pool" % (self.cfg["name"], i + 1))
+        return False
+
     def capture_program(self):
-        """Captura lo que sale al aire (Program) en un hueco libre del media pool, lo baja y lo borra."""
+        """Foto de lo que sale al aire. El ATEM la captura en el primer hueco libre;
+        se baja, se borra ese hueco y se guarda siempre en la posición 12."""
+        import re as _re
+        with self.lock:
+            leftovers = [i for i, v in self.st["stills"].items()
+                         if i >= 2 and i != self.CAPTURE_SLOT and v.get("used")
+                         and _re.match(r"^Capture \d+$", v.get("name", ""))]
+        for i in leftovers:       # capturas viejas que hayan quedado sueltas
+            self.clear_slot(i)
         with self.lock:
             free = sorted(i for i, v in self.st["stills"].items() if not v.get("used"))
             before = {i: dict(v) for i, v in self.st["stills"].items()}
@@ -569,9 +592,13 @@ class Atem:
             raise RuntimeError("este ATEM no capturó la imagen del Program")
         try:
             time.sleep(0.3)
-            return self.download_still(slot)
+            yuv = self.download_still(slot)
         finally:
-            self.command("CSTL", bytes([slot, 0, 0, 0]))
+            if slot != self.CAPTURE_SLOT:
+                self.clear_slot(slot)
+        if slot != self.CAPTURE_SLOT:
+            self.upload_still(self.CAPTURE_SLOT, yuv, "Mesa ahora")
+        return yuv
 
     def mini_name(self, kind):
         return "%s_%s.bmp" % (self.cfg["id"], kind)
