@@ -448,7 +448,12 @@ function renderMesas(){
  document.querySelectorAll('#mesas input[data-g]').forEach(i=>{const ids=G[i.dataset.g]||[],n=ids.filter(x=>app.sel.has(x)).length;i.checked=!!ids.length&&n===ids.length;i.indeterminate=n>0&&n<ids.length});
  $('mCount').textContent=app.sel.size?`${app.sel.size} seleccionada${app.sel.size>1?'s':''}`:'';
 }
-$('mesas').addEventListener('click',e=>{const i=e.target.closest('input[data-g]');if(!i)return;e.preventDefault();e.stopPropagation();
+$('mesas').addEventListener('click',e=>{const l=e.target.closest('.leaf');if(l&&l.querySelector('input').disabled){const g=l.querySelector('.gst').textContent,id=l.querySelector('input').dataset.id;
+  if(g==='Ruleta'&&tipo()!=='ruleta'){document.querySelector('input[name=tipo][value=ruleta]').checked=true;document.querySelector('input[name=tipo][value=ruleta]').onchange();app.sel.add(id);renderMesas();$('sNote').textContent='Cambié a modo Ruleta (5 imágenes) porque elegiste una ruleta.'}
+  else if(g==='Game Show')$('sNote').textContent='Este Game Show todavía no se puede programar.';
+  else if(tipo()==='ruleta'){document.querySelector('input[name=tipo][value=bj]').checked=true;document.querySelector('input[name=tipo][value=bj]').onchange();app.sel.add(id);renderMesas();$('sNote').textContent='Cambié a modo Blackjack porque elegiste una mesa de Blackjack.'}
+  return}
+ const i=e.target.closest('input[data-g]');if(!i)return;e.preventDefault();e.stopPropagation();
  const ids=app.gIds[i.dataset.g]||[],all=ids.length&&ids.every(x=>app.sel.has(x));ids.forEach(x=>all?app.sel.delete(x):app.sel.add(x));renderMesas()});
 $('mesas').addEventListener('change',e=>{const i=e.target;if(!i.dataset.id)return;i.checked?app.sel.add(i.dataset.id):app.sel.delete(i.dataset.id);renderMesas()});
 $('mesas').addEventListener('toggle',e=>{const d=e.target;if(d.dataset?.k&&!$('mSearch').value)d.open?app.open.add(d.dataset.k):app.open.delete(d.dataset.k)},true);
